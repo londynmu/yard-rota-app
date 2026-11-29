@@ -200,7 +200,7 @@ export default function SettingsManager({ initialSection = 'locations', onSectio
           key: 'vmu_defect_alerts_enabled',
           value: enabled ? 'true' : 'false',
           description:
-            'When true, twice-daily VMU defect digest emails are sent (10:00 and 21:00 Europe/London).',
+            'When true, twice-daily VMU defect digest emails are sent (10:00 and 22:00 Europe/London).',
         },
         { onConflict: 'key' }
       );
@@ -229,7 +229,7 @@ export default function SettingsManager({ initialSection = 'locations', onSectio
           key: 'vmu_defect_alert_emails',
           value: String(vmuAlertEmails || ''),
           description:
-            'Optional extra alert recipients (comma/semicolon/newline-separated). Role=vmu accounts are always included.',
+            'Manual Shunters tug check digest recipients (comma/semicolon/newline-separated). No automatic role=vmu recipients.',
         },
         { onConflict: 'key' }
       );
@@ -429,10 +429,10 @@ export default function SettingsManager({ initialSection = 'locations', onSectio
             </div>
             <div className="admin-section-body space-y-4">
               <p className="text-xs text-gray-600 leading-relaxed">
-                Twice daily (10:00 and 21:00 Europe/London), a digest email lists new pre-check
-                defects in that window. Recipients are every approved VMU-role account plus any
-                extra addresses below. Sent as {VMU_DEFECT_EMAIL_FROM_CANONICAL} (not bookings).
-                Empty windows do not send mail. There is no email per individual defect.
+                Twice daily (10:00 and 22:00 Europe/London), a digest email lists new open pre-check
+                defects in that window. Recipients are the mailing list below only (not automatic
+                VMU-role accounts). Each open defect is emailed once. Sent as{' '}
+                {VMU_DEFECT_EMAIL_FROM_CANONICAL} (not bookings). Empty windows do not send mail.
               </p>
               <div className="flex items-center justify-between gap-3">
                 <label htmlFor="vmu-alerts-enabled-toggle" className="text-sm text-charcoal font-medium">

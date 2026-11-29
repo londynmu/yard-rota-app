@@ -25,21 +25,21 @@ describe('isValidVmuDefectFromEmail', () => {
 });
 
 describe('getVmuDigestWindow', () => {
-  it('morning window is previous 21:00 → today 10:00 London', () => {
+  it('morning window is previous 22:00 → today 10:00 London', () => {
     // 2026-03-15 12:00 UTC = 12:00 GMT London (before BST)
     const now = new Date('2026-03-15T12:00:00.000Z');
     const window = getVmuDigestWindow('morning', now);
     expect(window.londonDate).toBe('2026-03-15');
     expect(window.idempotencyKey).toBe('digest:morning:2026-03-15');
     expect(window.windowStart.toISOString()).toBe(
-      londonWallToUtc('2026-03-14', '21:00:00').toISOString(),
+      londonWallToUtc('2026-03-14', '22:00:00').toISOString(),
     );
     expect(window.windowEnd.toISOString()).toBe(
       londonWallToUtc('2026-03-15', '10:00:00').toISOString(),
     );
   });
 
-  it('evening window is today 10:00 → today 21:00 London', () => {
+  it('evening window is today 10:00 → today 22:00 London', () => {
     const now = new Date('2026-03-15T12:00:00.000Z');
     const window = getVmuDigestWindow('evening', now);
     expect(window.londonDate).toBe('2026-03-15');
@@ -48,7 +48,7 @@ describe('getVmuDigestWindow', () => {
       londonWallToUtc('2026-03-15', '10:00:00').toISOString(),
     );
     expect(window.windowEnd.toISOString()).toBe(
-      londonWallToUtc('2026-03-15', '21:00:00').toISOString(),
+      londonWallToUtc('2026-03-15', '22:00:00').toISOString(),
     );
   });
 
@@ -98,7 +98,7 @@ describe('buildVmuDigestSubject / body', () => {
       {
         slot: 'morning',
         londonDate: '2026-03-15',
-        windowStart: londonWallToUtc('2026-03-14', '21:00:00'),
+        windowStart: londonWallToUtc('2026-03-14', '22:00:00'),
         windowEnd: londonWallToUtc('2026-03-15', '10:00:00'),
         vmuUrl: 'https://shunters.net/vmu',
       },
