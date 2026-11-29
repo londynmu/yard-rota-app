@@ -7,7 +7,7 @@
  * Rota must keep using SENDGRID_API_KEY only.
  */
 
-/** VMU alerts: VMU_SENDGRID_API_KEY first, fallback SENDGRID_API_KEY. */
+/** Shunters tug check: VMU_SENDGRID_API_KEY first, fallback SENDGRID_API_KEY. */
 export function resolveVmuSendGridApiKey(): string {
   return (
     Deno.env.get("VMU_SENDGRID_API_KEY") ||
@@ -21,7 +21,9 @@ export type SendGridAttachment = {
   content: string;
   filename: string;
   type: string;
-  disposition?: string;
+  disposition?: "attachment" | "inline";
+  /** Content-ID for inline images (without angle brackets). */
+  contentId?: string;
 };
 
 export type SendViaSendGridOpts = {
@@ -30,8 +32,10 @@ export type SendViaSendGridOpts = {
   to: string[];
   cc?: string[];
   subject: string;
-  /** Plain-text body (default content type text/plain). */
+  /** Plain-text body (always included for clients that prefer text). */
   content: string;
+  /** Optional HTML body. When set, sent alongside plain text. */
+  htmlContent?: string;
   contentType?: string;
   attachments?: SendGridAttachment[];
   /** Rota convenience: CSV text encoded as base64 attachment. */
@@ -40,6 +44,8 @@ export type SendViaSendGridOpts = {
   /** Rota convenience: already-base64 PDF. */
   pdfFilename?: string;
   pdfDataBase64?: string;
+  /** When true, disable SendGrid click/open tracking (cleaner links). */
+  disableTracking?: boolean;
 };
 
 function toBase64(text: string): string {
@@ -82,6 +88,22 @@ export async function sendViaSendGrid(opts: SendViaSendGridOpts): Promise<void> 
     personalization.cc = opts.cc.map((email) => ({ email }));
   }
 
+  const contentParts: Array<{ type: string; value: string }> = [{
+    type: "text/plain",
+    value: opts.content,
+  }];
+  if (opts.htmlContent) {
+    contentParts.push({
+      type: "text/html",
+      value: opts.htmlContent,
+    });
+  } else if (opts.contentType && opts.contentType !== "text/plain") {
+    contentParts[0] = {
+      type: opts.contentType,
+      value: opts.content,
+    };
+  }
+
   const res = await fetch("https://api.sendgrid.com/v3/mail/send", {
     method: "POST",
     headers: {
@@ -94,10 +116,7 @@ export async function sendViaSendGrid(opts: SendViaSendGridOpts): Promise<void> 
         ? { email: opts.from.email, name: opts.from.name }
         : { email: opts.from.email },
       subject: opts.subject,
-      content: [{
-        type: opts.contentType || "text/plain",
-        value: opts.content,
-      }],
+      content: contentParts,
       ...(attachments.length > 0
         ? {
           attachments: attachments.map((a) => ({
@@ -105,7 +124,16 @@ export async function sendViaSendGrid(opts: SendViaSendGridOpts): Promise<void> 
             filename: a.filename,
             type: a.type,
             disposition: a.disposition || "attachment",
+            ...(a.contentId ? { content_id: a.contentId } : {}),
           })),
+        }
+        : {}),
+      ...(opts.disableTracking
+        ? {
+          tracking_settings: {
+            click_tracking: { enable: false, enable_text: false },
+            open_tracking: { enable: false },
+          },
         }
         : {}),
     }),

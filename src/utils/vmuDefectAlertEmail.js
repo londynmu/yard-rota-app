@@ -9,7 +9,7 @@ export const VMU_DEFECT_EMAIL_FROM_NAME_DEFAULT = 'VMU Alerts';
 
 export const VMU_DIGEST_SLOTS = {
   morning: { hour: 10, label: 'morning 10:00' },
-  evening: { hour: 21, label: 'evening 21:00' },
+  evening: { hour: 22, label: 'evening 22:00' },
 };
 
 /**
@@ -82,8 +82,8 @@ export function addCalendarDaysYmd(ymd, deltaDays) {
 
 /**
  * Digest window for a slot at (or as-of) `now`.
- * morning: yesterday 21:00 → today 10:00 Europe/London
- * evening: today 10:00 → today 21:00 Europe/London
+ * morning: yesterday 22:00 → today 10:00 Europe/London
+ * evening: today 10:00 → today 22:00 Europe/London
  *
  * @param {'morning'|'evening'} slot
  * @param {Date} [now]
@@ -104,7 +104,7 @@ export function getVmuDigestWindow(slot, now = new Date()) {
   const label = VMU_DIGEST_SLOTS[slot].label;
   if (slot === 'morning') {
     const yesterday = addCalendarDaysYmd(ymd, -1);
-    const windowStart = londonWallToUtc(yesterday, '21:00:00');
+    const windowStart = londonWallToUtc(yesterday, '22:00:00');
     const windowEnd = londonWallToUtc(ymd, '10:00:00');
     return {
       slot,
@@ -116,7 +116,7 @@ export function getVmuDigestWindow(slot, now = new Date()) {
     };
   }
   const windowStart = londonWallToUtc(ymd, '10:00:00');
-  const windowEnd = londonWallToUtc(ymd, '21:00:00');
+  const windowEnd = londonWallToUtc(ymd, '22:00:00');
   return {
     slot,
     londonDate: ymd,
