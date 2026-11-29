@@ -397,8 +397,9 @@ export default function HomePage() {
               className="hidden min-w-0 flex-1 items-center gap-x-2 overflow-visible pl-3 md:flex"
             />
           ) : null;
+        // Same host Planning → Breaks and /brakes (create/manage from main-page card) use.
         const breaksToolbarSlot =
-          path === '/admin' && adminSection === 'breaks' ? (
+          path === '/brakes' || (path === '/admin' && adminSection === 'breaks') ? (
             <div
               id="breaks-desktop-toolbar"
               className="hidden min-w-0 flex-1 items-center gap-x-2 overflow-visible pl-3 md:flex"
