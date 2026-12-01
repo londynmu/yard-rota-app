@@ -11,12 +11,14 @@ export type TwilioMessagingConfig = {
 export type TwilioContentSidKind =
   | "precheck"
   | "rota_shunter"
-  | "rota_ping";
+  | "rota_ping"
+  | "break_day";
 
 const CONTENT_SID_ENV: Record<TwilioContentSidKind, string> = {
   precheck: "TWILIO_WHATSAPP_CONTENT_SID",
   rota_shunter: "TWILIO_WHATSAPP_CONTENT_SID_ROTA_SHUNTER",
   rota_ping: "TWILIO_WHATSAPP_CONTENT_SID_ROTA_PING",
+  break_day: "TWILIO_WHATSAPP_CONTENT_SID_BREAK",
 };
 
 /**
@@ -106,6 +108,21 @@ export function buildRotaPingContentVariables(input: {
     "2": (input.shiftSummary || "").trim() || "see app",
     "3": (input.location || "").trim() || "yard",
     "4": (input.creatorName || "").trim() || "Yard Rota",
+  };
+}
+
+/**
+ * Break-day notify (`yard_break_day_v1`):
+ * {{1}} first name {{2}} full break sentence (date + one or first/second windows)
+ */
+export function buildBreakContentVariables(input: {
+  firstName: string;
+  breakBody: string;
+}): Record<string, string> {
+  const name = (input.firstName || "there").trim() || "there";
+  return {
+    "1": name,
+    "2": (input.breakBody || "").trim() || "see app for your break time",
   };
 }
 

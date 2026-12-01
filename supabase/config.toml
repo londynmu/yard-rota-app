@@ -38,6 +38,9 @@ verify_jwt = true
 [functions.send-rota-whatsapp]
 verify_jwt = true
 
+[functions.send-break-whatsapp]
+verify_jwt = true
+
 [functions.send-break-push-reminders]
 verify_jwt = true
 

@@ -15,7 +15,11 @@ const ALLOWED_STATUSES = new Set([
   "accepted",
 ]);
 
-const LEDGER_TABLES = ["precheck_reminder_sends", "rota_whatsapp_sends"] as const;
+const LEDGER_TABLES = [
+  "precheck_reminder_sends",
+  "rota_whatsapp_sends",
+  "break_whatsapp_sends",
+] as const;
 
 serve(async (req) => {
   if (req.method !== "POST") {
