@@ -17,11 +17,11 @@ import {
   fetchPreferredBreakMinutesCached,
   singleFlightBreakData,
 } from '../../../utils/breaksLoadCache';
-// Placeholder for helper components, will create later
-// import SlotCard from './SlotCard';
-// import StaffSelectionModal from './StaffSelectionModal';
-// import EditSlotModal from './EditSlotModal';
-// import AddCustomSlotForm from './AddCustomSlotForm';
+import {
+  buildBreaksExportHtml,
+  buildBreaksTextList,
+} from '../../../utils/breakShareExport';
+import BreakWhatsAppSendButton from './BreakWhatsAppSendButton';
 
 const ALL_LOCATIONS_VALUE = 'all';
 
@@ -226,9 +226,9 @@ const BrakesManager = ({ readOnly = false }) => {
   // Ref to track locally added custom slots (not yet saved to DB)
   const localCustomSlotsRef = useRef([]);
 
-  // Export breaks - copy as picture to clipboard
-  const breaksExportRef = useRef(null);
+  // Export breaks - clean off-DOM picture / text clipboard
   const [isExporting, setIsExporting] = useState(false);
+  const [isCopyingText, setIsCopyingText] = useState(false);
   // Modal state
   const [staffModalOpen, setStaffModalOpen] = useState(false);
   // Preferred break times are only needed in the assign modal — do not block page open.
@@ -321,82 +321,60 @@ const BrakesManager = ({ readOnly = false }) => {
     }
   }, [getSessionStorageKey, markAssignmentsDirty]);
 
-  // Export breaks: capture and copy as picture to clipboard (max quality, no loss)
-  const captureBreaksCanvas = useCallback(async () => {
-    if (!breaksExportRef.current) return null;
-    const { default: html2canvas } = await import('html2canvas');
-    const el = breaksExportRef.current;
-    const safeCss = '*,*::before,*::after{color:#374151!important;background-color:#f3f4f6!important;border-color:#d1d5db!important;}';
-    const exportDateLabel = selectedDate
-      ? formatDate(new Date(`${selectedDate}T00:00:00`), 'EEEE d MMMM yyyy')
-      : 'Date not selected';
-    const exportLocationLabel =
+  const buildShareInput = useCallback(() => {
+    const locationLabel =
       selectedLocation && selectedLocation !== ALL_LOCATIONS_VALUE
         ? selectedLocation
         : 'All locations';
-    const exportHeadingText = `${exportDateLabel} · ${exportLocationLabel} · ${selectedShift}`;
-
-    // Draw the date header onto the finished canvas. DOM injection in html2canvas
-    // onclone was unreliable (header never appeared in the copied image).
-    const withExportHeading = (sourceCanvas) => {
-      if (!sourceCanvas) return null;
-      const scale = 2;
-      const padX = 16 * scale;
-      const padTop = 14 * scale;
-      const padBottom = 18 * scale;
-      const fontSize = 20 * scale;
-      const headerHeight = padTop + fontSize + padBottom;
-      const out = document.createElement('canvas');
-      out.width = sourceCanvas.width;
-      out.height = sourceCanvas.height + headerHeight;
-      const ctx = out.getContext('2d');
-      if (!ctx) return sourceCanvas;
-      ctx.fillStyle = '#f3f4f6';
-      ctx.fillRect(0, 0, out.width, out.height);
-      ctx.fillStyle = '#111827';
-      ctx.font = `600 ${fontSize}px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
-      ctx.textBaseline = 'top';
-      ctx.fillText(exportHeadingText, padX, padTop, out.width - padX * 2);
-      ctx.drawImage(sourceCanvas, 0, headerHeight);
-      return out;
+    return {
+      dateIso: selectedDate,
+      locationLabel,
+      shiftLabel: selectedShift,
+      slots: breakSlots,
+      getNamesForSlot: (slotId) =>
+        scheduledBreaks
+          .filter((assignment) => {
+            if (assignment.slot_id !== slotId) return false;
+            if (absentUserIdsForDate.has(assignment.user_id)) return false;
+            if (selectedLocation === ALL_LOCATIONS_VALUE) return true;
+            const staff = availableStaff.find((s) => s.id === assignment.user_id);
+            const resolvedLocation = assignment.location || staff?.location || null;
+            return resolvedLocation === selectedLocation;
+          })
+          .map((a) => a.user_name)
+          .filter(Boolean),
     };
+  }, [
+    selectedDate,
+    selectedLocation,
+    selectedShift,
+    breakSlots,
+    scheduledBreaks,
+    absentUserIdsForDate,
+    availableStaff,
+  ]);
 
-    const tryIframeCapture = async () => {
-      const iframe = document.createElement('iframe');
-      iframe.setAttribute('data-html2canvas-capture', '1');
-      iframe.style.cssText = 'position:fixed;left:-99999px;width:' + el.offsetWidth + 'px;height:' + (el.scrollHeight || el.offsetHeight) + 'px;border:0;';
-      document.body.appendChild(iframe);
-      const doc = iframe.contentDocument;
-      if (!doc) {
-        iframe.remove();
-        return null;
-      }
-      doc.open();
-      doc.write('<!DOCTYPE html><html><head><style>' + safeCss + '</style></head><body style="margin:0;background:#f3f4f6;"></body></html>');
-      doc.close();
-      const body = doc.body;
-      const clone = el.cloneNode(true);
-      clone.querySelectorAll('[data-html2canvas-ignore]').forEach((n) => n.remove());
-      body.appendChild(clone);
-      try {
-        const canvas = await html2canvas(body, {
-          scale: 2,
-          useCORS: true,
-          allowTaint: false,
-          backgroundColor: '#f3f4f6',
-          logging: false,
-          scrollX: 0,
-          scrollY: 0,
-          windowWidth: body.scrollWidth,
-          windowHeight: body.scrollHeight,
-        });
-        return withExportHeading(canvas);
-      } finally {
-        iframe.remove();
-      }
-    };
+  // Clean off-DOM picture (no avatars / remove crosses / overlapping live cards)
+  const captureBreaksCanvas = useCallback(async () => {
+    const { default: html2canvas } = await import('html2canvas');
+    const html = buildBreaksExportHtml(buildShareInput());
+    const iframe = document.createElement('iframe');
+    iframe.setAttribute('data-html2canvas-capture', '1');
+    iframe.style.cssText = 'position:fixed;left:-99999px;top:0;width:1100px;height:800px;border:0;';
+    document.body.appendChild(iframe);
     try {
-      const canvas = await html2canvas(el, {
+      const doc = iframe.contentDocument;
+      if (!doc) return null;
+      doc.open();
+      doc.write(html);
+      doc.close();
+      const root = doc.getElementById('breaks-export-root') || doc.body;
+      const width = Math.max(root.scrollWidth || 1100, 800);
+      const height = Math.max(root.scrollHeight || 600, 400);
+      iframe.style.width = `${width}px`;
+      iframe.style.height = `${height}px`;
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      return await html2canvas(root, {
         scale: 2,
         useCORS: true,
         allowTaint: false,
@@ -404,43 +382,13 @@ const BrakesManager = ({ readOnly = false }) => {
         logging: false,
         scrollX: 0,
         scrollY: 0,
-        windowWidth: el.scrollWidth,
-        windowHeight: el.scrollHeight,
-        onclone(_, clonedDoc) {
-          if (!clonedDoc?.body) return;
-          try {
-            if (clonedDoc.head) {
-              clonedDoc.head.innerHTML = '';
-              const s = clonedDoc.createElement('style');
-              s.textContent = safeCss;
-              clonedDoc.head.appendChild(s);
-            }
-            clonedDoc.body?.querySelectorAll('style').forEach((n) => n.remove());
-            for (let i = (clonedDoc.styleSheets?.length || 0) - 1; i >= 0; i--) {
-              try {
-                clonedDoc.styleSheets[i].disabled = true;
-              } catch (_) {}
-            }
-            clonedDoc.body?.querySelectorAll('[data-html2canvas-ignore]').forEach((n) => n.remove());
-            const elArr = [clonedDoc.documentElement, clonedDoc.body, ...clonedDoc.body.querySelectorAll('*')];
-            elArr.forEach((node) => {
-              try {
-                node.style.setProperty('color', '#374151', 'important');
-                node.style.setProperty('background-color', '#f3f4f6', 'important');
-                node.style.setProperty('border-color', '#d1d5db', 'important');
-              } catch (_) {}
-            });
-          } catch (_) {}
-        },
+        windowWidth: width,
+        windowHeight: height,
       });
-      return withExportHeading(canvas);
-    } catch (err) {
-      if (err?.message && (err.message.includes('oklab') || err.message.includes('oklch') || err.message.includes('unsupported color'))) {
-        return await tryIframeCapture();
-      }
-      throw err;
+    } finally {
+      iframe.remove();
     }
-  }, [selectedDate, selectedLocation, selectedShift]);
+  }, [buildShareInput]);
 
   const downloadBlobFromCanvas = useCallback((canvas) => {
     if (!canvas) return;
@@ -481,7 +429,7 @@ const BrakesManager = ({ readOnly = false }) => {
         );
       });
       await navigator.clipboard.write([new ClipboardItem({ 'image/png': blobPromise })]);
-      toast.success('Copied to clipboard – paste in WhatsApp or anywhere');
+      toast.success('Copied clean picture to clipboard');
     } catch (err) {
       const msg = err?.message || '';
       if (msg.includes('oklab') || msg.includes('oklch') || msg.includes('unsupported color')) {
@@ -499,6 +447,20 @@ const BrakesManager = ({ readOnly = false }) => {
       setIsExporting(false);
     }
   }, [captureBreaksCanvas, downloadBlobFromCanvas, toast]);
+
+  const handleCopyTextList = useCallback(async () => {
+    setIsCopyingText(true);
+    try {
+      const text = buildBreaksTextList(buildShareInput());
+      await navigator.clipboard.writeText(text);
+      toast.success('Copied text list to clipboard');
+    } catch (err) {
+      console.error('[BrakesManager] copy text failed', err);
+      toast.error('Could not copy text list');
+    } finally {
+      setIsCopyingText(false);
+    }
+  }, [buildShareInput, toast]);
 
   // TODO: Define standard slots structure based on requirements
   const standardSlotsConfig = {
@@ -1718,19 +1680,41 @@ const BrakesManager = ({ readOnly = false }) => {
 
       <span className="hidden h-4 w-px shrink-0 bg-gray-200 xl:block" aria-hidden="true" />
 
-      <div className="ml-auto flex min-w-0 flex-nowrap items-center gap-2" data-html2canvas-ignore>
+      <div className="ml-auto flex min-w-0 flex-nowrap items-center gap-2">
         <button
           type="button"
           onClick={handleCopyAsPicture}
           disabled={isExporting || isLoading}
           className="admin-btn min-h-11 shrink-0 gap-2 !px-3 !text-sm"
-          title="Copy as picture"
+          title="Copy clean picture"
         >
           <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 shrink-0" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
             <path fillRule="evenodd" d="M4 3a2 2 0 00-2 2v10a2 2 0 002 2h12a2 2 0 002-2V5a2 2 0 00-2-2H4zm12 12H4l4-8 3 6 2-4 3 6z" clipRule="evenodd" />
           </svg>
           <span>{isExporting ? '…' : 'Copy as picture'}</span>
         </button>
+        <button
+          type="button"
+          onClick={handleCopyTextList}
+          disabled={isCopyingText || isLoading}
+          className="admin-btn min-h-11 shrink-0 gap-2 !px-3 !text-sm"
+          title="Copy text list"
+        >
+          <span>{isCopyingText ? '…' : 'Copy text'}</span>
+        </button>
+        {!readOnly && isAdmin && (
+          <BreakWhatsAppSendButton
+            breakDate={selectedDate}
+            shiftType={selectedShift}
+            location={selectedLocation && selectedLocation !== ALL_LOCATIONS_VALUE ? selectedLocation : ''}
+            disabled={
+              isLoading
+              || !selectedDate
+              || !selectedLocation
+              || selectedLocation === ALL_LOCATIONS_VALUE
+            }
+          />
+        )}
       </div>
     </>
   );
@@ -2084,14 +2068,10 @@ const BrakesManager = ({ readOnly = false }) => {
 
 
       {/* Break Slots Display - bez kontenera, floating cards */}
-      <div
-        ref={breaksExportRef}
-        data-breaks-export-root
-        className="px-4 pt-2 pb-4 md:px-6 md:pt-2 md:pb-2"
-      >
+      <div className="px-4 pt-2 pb-4 md:px-6 md:pt-2 md:pb-2">
         {/* Mobile-only filter chips; desktop controls live in the logo header bar */}
         {!isDesktop && (
-          <div className="mb-4 flex flex-col gap-2" data-html2canvas-ignore>
+          <div className="mb-4 flex flex-col gap-2">
             <div className={`grid items-center gap-1 ${readOnly ? 'grid-cols-2' : 'grid-cols-3'}`}>
               <button
                 type="button"
@@ -2125,7 +2105,7 @@ const BrakesManager = ({ readOnly = false }) => {
               )}
             </div>
 
-            <div className="w-full">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
               <button
                 type="button"
                 onClick={handleCopyAsPicture}
@@ -2134,6 +2114,28 @@ const BrakesManager = ({ readOnly = false }) => {
               >
                 {isExporting ? '…' : 'Copy as picture'}
               </button>
+              <button
+                type="button"
+                onClick={handleCopyTextList}
+                disabled={isCopyingText || isLoading}
+                className="admin-chip min-h-11 w-full"
+              >
+                {isCopyingText ? '…' : 'Copy text'}
+              </button>
+              {!readOnly && isAdmin && (
+                <BreakWhatsAppSendButton
+                  breakDate={selectedDate}
+                  shiftType={selectedShift}
+                  location={selectedLocation && selectedLocation !== ALL_LOCATIONS_VALUE ? selectedLocation : ''}
+                  disabled={
+                    isLoading
+                    || !selectedDate
+                    || !selectedLocation
+                    || selectedLocation === ALL_LOCATIONS_VALUE
+                  }
+                  className="admin-chip min-h-11 w-full gap-2"
+                />
+              )}
             </div>
           </div>
         )}
