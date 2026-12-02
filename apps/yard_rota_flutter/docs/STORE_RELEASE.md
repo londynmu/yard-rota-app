@@ -27,6 +27,16 @@ If `com.yard.rota` was already uploaded from the Capacitor project, sign with **
 
 Release builds use R8 (`minify` + `shrinkResources`) with `android/app/proguard-rules.pro` (Flutter / Firebase / auth keeps). After changing ProGuard rules, smoke-test a **release** build: login, session restore, FCM init.
 
+Obfuscated bundles (`--obfuscate --split-debug-info=build/symbols`) need:
+
+1. NDK **llvm-strip** — install NDK `28.2.13676358` (Flutter 3.44 default) and export:
+   ```bash
+   export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
+   # or add ndk.dir=.../ndk/28.2.13676358 to android/local.properties
+   ```
+2. Recent **cmdline-tools** (SDK XML v4+) so `apkanalyzer` can see `build-tools`.  
+   Homebrew’s old `cmdline-tools` symlink under `$ANDROID_HOME/cmdline-tools/latest` breaks Flutter’s post-build strip check with `Cannot locate latest build tools` / `failed to strip debug symbols`, even when the `.aab` was written. Prefer the package from `sdkmanager "cmdline-tools;latest"` (not an outdated Homebrew link).
+
 ### Firebase `google-services.json`
 
 File is **not** tracked in git (`android/app/google-services.json`). Keep a local copy; CI uses secret `GOOGLE_SERVICES_JSON`.

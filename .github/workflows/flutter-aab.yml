@@ -38,6 +38,23 @@ jobs:
           channel: stable
           cache: true
 
+      # NDK llvm-strip is required for --obfuscate / --split-debug-info.
+      # Must match flutter.ndkVersion / android.ndkVersion (28.2.13676358).
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install NDK for native strip
+        run: |
+          sdkmanager --install "ndk;28.2.13676358"
+          ndk_home="${ANDROID_HOME}/ndk/28.2.13676358"
+          if [ ! -x "${ndk_home}/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" ]; then
+            echo "llvm-strip missing under ${ndk_home}"
+            exit 1
+          fi
+          echo "ANDROID_NDK_HOME=${ndk_home}" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=${ndk_home}" >> "$GITHUB_ENV"
+        working-directory: .
+
       - name: Require Android signing secrets
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
