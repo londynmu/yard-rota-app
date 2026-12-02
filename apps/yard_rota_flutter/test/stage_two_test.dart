@@ -1,7 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:yard_rota_flutter/core/network/models.dart';
-import 'package:yard_rota_flutter/features/admin/presentation/admin_shell_screen.dart';
 import 'package:yard_rota_flutter/features/stage_two/data/stage_two_repository.dart';
 import 'package:yard_rota_flutter/features/stage_two/domain/stage_two_models.dart';
 
@@ -33,10 +32,12 @@ void main() {
     );
   });
 
-  test('admin navigation is visible only to admins', () {
-    expect(adminSectionsForSession(admin), AdminSection.values);
-    expect(adminSectionsForSession(manager), isEmpty);
-    expect(adminSectionsForSession(shunter), isEmpty);
+  test('role helpers classify admin and transport manager', () {
+    expect(admin.isAdmin, isTrue);
+    expect(admin.isPrivileged, isTrue);
+    expect(manager.isTransportManager, isTrue);
+    expect(manager.isAdmin, isFalse);
+    expect(shunter.isPrivileged, isFalse);
   });
 
   test('transport dashboard is read-only role gated', () {

@@ -38,7 +38,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   List<MissingTookPrecheck> _missingTook = const [];
   String? _busyUserId;
 
-  bool get _isAdmin => widget.session.isAdmin;
+  // Admin approvals / missing took stay on the computer website.
+  bool get _isAdmin => false;
 
   @override
   void initState() {

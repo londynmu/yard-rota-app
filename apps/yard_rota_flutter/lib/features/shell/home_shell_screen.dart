@@ -24,8 +24,8 @@ import '../stats/presentation/stats_screen.dart';
 
 enum ShellTab { home, myRota, stats, preCheck, account }
 
-/// Signed-in layout for shunters and admins: Home (calendar) first, with a
-/// bottom menu for My Rota, Stats, PreCheck and Account / Admin.
+/// Signed-in layout for shunters (and privileged roles without Admin/VMU
+/// panels): Home (calendar) first, with My Rota, Stats, PreCheck and Account.
 class HomeShellScreen extends StatefulWidget {
   const HomeShellScreen({
     super.key,
@@ -158,8 +158,7 @@ class _HomeShellScreenState extends State<HomeShellScreen> {
       ShellTab.myRota => ('/my-rota', 'My Rota'),
       ShellTab.stats => ('/performance', 'Stats'),
       ShellTab.preCheck => ('/precheck', 'PreCheck'),
-      ShellTab.account =>
-        widget.session.isAdmin ? ('/admin', 'Admin') : ('/profile', 'Account'),
+      ShellTab.account => ('/profile', 'Account'),
     };
     _track(path, title);
     // Home keeps a cached `_needsPreCheck` flag (IndexedStack). Refresh when
@@ -188,7 +187,6 @@ class _HomeShellScreenState extends State<HomeShellScreen> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final isAdmin = widget.session.isAdmin;
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -222,8 +220,7 @@ class _HomeShellScreenState extends State<HomeShellScreen> {
       ),
       bottomNavigationBar: ShellBottomNavBar(
         destinations: [
-          for (final tab in ShellTab.values)
-            _destinationFor(tab, isAdmin: isAdmin),
+          for (final tab in ShellTab.values) _destinationFor(tab),
         ],
         selectedIndex: _current.index,
         onDestinationSelected: (index) => _select(ShellTab.values[index]),
@@ -231,10 +228,7 @@ class _HomeShellScreenState extends State<HomeShellScreen> {
     );
   }
 
-  ShellBottomNavDestination _destinationFor(
-    ShellTab tab, {
-    required bool isAdmin,
-  }) {
+  ShellBottomNavDestination _destinationFor(ShellTab tab) {
     return switch (tab) {
       ShellTab.home => const ShellBottomNavDestination(
         label: 'Home',
@@ -252,15 +246,10 @@ class _HomeShellScreenState extends State<HomeShellScreen> {
         label: 'PreCheck',
         icon: Icons.fact_check_outlined,
       ),
-      ShellTab.account => isAdmin
-          ? const ShellBottomNavDestination(
-              label: 'Admin',
-              icon: Icons.admin_panel_settings_outlined,
-            )
-          : const ShellBottomNavDestination(
-              label: 'Account',
-              icon: Icons.person_outline_rounded,
-            ),
+      ShellTab.account => const ShellBottomNavDestination(
+        label: 'Account',
+        icon: Icons.person_outline_rounded,
+      ),
     };
   }
 

@@ -181,18 +181,6 @@ class HomeHubScreen extends StatefulWidget {
           icon: Icons.local_shipping_outlined,
           roleDestination: true,
         ),
-      if (session.isAdmin)
-        const _HubTileSpec(
-          title: 'VMU',
-          icon: Icons.build_circle_outlined,
-          roleDestination: true,
-        ),
-      if (session.isAdmin)
-        const _HubTileSpec(
-          title: 'Admin',
-          icon: Icons.admin_panel_settings_outlined,
-          roleDestination: true,
-        ),
       ..._settingsTiles,
     ];
   }

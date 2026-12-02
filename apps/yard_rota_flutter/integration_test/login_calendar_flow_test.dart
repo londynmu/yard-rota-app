@@ -7,7 +7,7 @@ import 'package:yard_rota_flutter/core/network/my_rota_models.dart';
 import 'package:yard_rota_flutter/core/network/network_policy.dart';
 import 'package:yard_rota_flutter/features/calendar/presentation/availability_sheet.dart';
 import 'package:yard_rota_flutter/features/calendar/presentation/calendar_screen.dart';
-import 'package:yard_rota_flutter/features/home/presentation/home_hub_screen.dart';
+import 'package:yard_rota_flutter/features/shell/home_shell_screen.dart';
 import 'package:yard_rota_flutter/features/stats/domain/stats_models.dart';
 
 import '../test/support/mock_api_client.dart';
@@ -30,8 +30,8 @@ void main() {
     await tester.tap(find.text('Sign in'));
     await tester.pumpAndSettle();
 
-    expect(find.byType(HomeHubScreen), findsOneWidget);
-    expect(find.byType(CalendarScreen), findsNothing);
+    expect(find.byType(HomeShellScreen), findsOneWidget);
+    expect(find.byType(CalendarScreen), findsOneWidget);
     await tester.binding.setSurfaceSize(null);
   });
 

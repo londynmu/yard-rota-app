@@ -133,8 +133,9 @@ class HomeTabScreenState extends State<HomeTabScreen>
     final repository = widget.stageOneRepository;
     if (repository == null) return;
     try {
+      // Mobile app is shunter-first: no admin join/missing-took badge extras.
       final count = await repository.loadNotificationBadgeCount(
-        isAdmin: widget.session.isAdmin,
+        isAdmin: false,
       );
       if (!mounted) return;
       setState(() => _unreadNotifications = count);

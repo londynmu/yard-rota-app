@@ -469,7 +469,8 @@ class _MyRotaScreenState extends State<MyRotaScreen> {
               attendance: _attendanceBySlotId,
               attendanceNotes: _attendanceNoteBySlotId,
               sessionUserId: widget.session.userId,
-              isAdmin: widget.session.isAdmin,
+              // Attendance admin edits stay on the computer website.
+              isAdmin: false,
               onSlotAdminTap: _openAttendanceSheet,
               expandedDayYmd: _expandedDayYmd,
               dayKeys: {

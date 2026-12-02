@@ -11,21 +11,19 @@ import '../../../core/ui/app_toast.dart';
 import '../../../core/ui/glass_bar_surface.dart';
 import '../../../core/ui/menu_group.dart';
 import '../../about/presentation/about_screen.dart';
-import '../../admin/presentation/admin_shell_screen.dart';
 import '../../home/data/stage_one_repository.dart';
 import '../../notifications/presentation/notifications_screen.dart';
 import '../../push/push_messaging_service.dart';
 import '../../stage_three/data/stage_three_repository.dart';
 import '../../stage_two/data/stage_two_repository.dart';
 import '../../transport/presentation/transport_dashboard_screen.dart';
-import '../../vmu/presentation/vmu_shell_screen.dart';
 import 'account_layout.dart';
 import 'profile_option_sheet.dart';
 import 'profile_screen.dart';
 import 'themes_screen.dart';
 
-/// Last bottom-menu tab: "Account" for shunters, "Admin" for admins (adds
-/// management shortcuts above the personal settings).
+/// Last bottom-menu tab: Account settings. Admins keep a read-only Transport
+/// shortcut; Admin Panel and VMU stay on the computer website.
 class AccountMenuScreen extends StatelessWidget {
   const AccountMenuScreen({
     super.key,
@@ -154,8 +152,8 @@ class AccountMenuScreen extends StatelessWidget {
         AppComponentTokens.bottomNavHeight +
         AppSpacing.md;
     final isAdmin = session.isAdmin;
+    final isPrivileged = session.isPrivileged;
     final stageTwo = stageTwoRepository;
-    final stageThree = stageThreeRepository;
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -169,7 +167,7 @@ class AccountMenuScreen extends StatelessWidget {
         toolbarHeight: AppComponentTokens.appBarHeight,
         flexibleSpace: const GlassBarSurface(edge: GlassBarEdge.top),
         title: Text(
-          isAdmin ? 'Admin' : 'Account',
+          'Account',
           style: Theme.of(context).textTheme.titleLarge?.copyWith(
             fontWeight: FontWeight.w700,
             color: colors.textPrimary,
@@ -182,41 +180,14 @@ class AccountMenuScreen extends StatelessWidget {
         bottomInset: bottomInset,
         header: _ProfileHeaderCard(session: session),
         menuChildren: [
+          if (isPrivileged) ...[
+            const SizedBox(height: AppSpacing.sm),
+            const _DesktopToolsNoticeCard(),
+          ],
           if (isAdmin) ...[
             const _AccountSectionLabel('Management'),
             MenuGroup(
               children: [
-                MenuTile(
-                  icon: Icons.admin_panel_settings_outlined,
-                  title: 'Admin Panel',
-                  subtitle: 'Users, rota, breaks and settings',
-                  onTap: () => _openOrWarn(
-                    context,
-                    'Admin Panel',
-                    stageTwo == null || stageThree == null
-                        ? null
-                        : (_) => AdminShellScreen(
-                            repository: stageTwo,
-                            stageThreeRepository: stageThree,
-                            session: session,
-                          ),
-                  ),
-                ),
-                MenuTile(
-                  icon: Icons.build_circle_outlined,
-                  title: 'VMU',
-                  subtitle: 'Defects and tug PreChecks',
-                  onTap: () => _openOrWarn(
-                    context,
-                    'VMU',
-                    stageThree == null
-                        ? null
-                        : (_) => VmuShellScreen(
-                            repository: stageThree,
-                            session: session,
-                          ),
-                  ),
-                ),
                 MenuTile(
                   icon: Icons.local_shipping_outlined,
                   title: 'Transport Dashboard',
@@ -394,6 +365,50 @@ class _AccountSectionLabel extends StatelessWidget {
           fontWeight: FontWeight.w600,
           letterSpacing: 0.4,
         ),
+      ),
+    );
+  }
+}
+
+class _DesktopToolsNoticeCard extends StatelessWidget {
+  const _DesktopToolsNoticeCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final textTheme = Theme.of(context).textTheme;
+    return AppCard(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      surfaceOpacity: AppOpacity.subtle,
+      borderColor: colors.warning.withValues(alpha: AppOpacity.muted),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.computer_outlined, color: colors.warning),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Use the computer website',
+                  style: textTheme.titleSmall?.copyWith(
+                    color: colors.textPrimary,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.xxs),
+                Text(
+                  'Admin tools are available on the computer website. Please sign in there.',
+                  style: textTheme.bodySmall?.copyWith(
+                    color: colors.textSecondary,
+                    height: 1.35,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
