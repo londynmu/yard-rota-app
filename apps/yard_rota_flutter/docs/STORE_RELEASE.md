@@ -1,6 +1,6 @@
 # Store release guide
 
-Bundle / application ID on every platform: **`com.shooters.rota`** (new Play package; replaces the old Capacitor listing). Version lives in `pubspec.yaml`; bump the build number (`+N`) for every upload.
+Bundle / application ID on every platform: **`com.shunters.rota`** (new Play package; replaces the old Capacitor listing). Version lives in `pubspec.yaml`; bump the build number (`+N`) for every upload.
 
 ## 1. One-time setup
 
@@ -53,14 +53,14 @@ Template: `android/app/google-services.json.example`.
 
 1. Google Cloud Console → project `yard-rota` → APIs & Services → Credentials.
 2. Find the Android API key that matches the old `google-services.json` (`AIza…`).
-3. Restrict or delete it; create a new key restricted to Android app `com.shooters.rota` + needed APIs.
+3. Restrict or delete it; create a new key restricted to Android app `com.shunters.rota` + needed APIs.
 4. Firebase Console → Project settings → Your apps → Android → download a fresh `google-services.json` into `android/app/`.
 5. Update GitHub Actions secret `GOOGLE_SERVICES_JSON` with the new file contents.
 6. Optional: rewrite git history to purge the old file (`git filter-repo`) — **only with owner approval** (force-push).
 
 ### iOS / macOS signing
 
-Open `ios/Runner.xcworkspace` and `macos/Runner.xcworkspace` in Xcode → Runner target → Signing & Capabilities → select the team. Register `com.shooters.rota` in App Store Connect (one app record can hold both iOS and macOS).
+Open `ios/Runner.xcworkspace` and `macos/Runner.xcworkspace` in Xcode → Runner target → Signing & Capabilities → select the team. Register `com.shunters.rota` in App Store Connect (one app record can hold both iOS and macOS).
 
 ### GitHub Actions (signed AAB)
 

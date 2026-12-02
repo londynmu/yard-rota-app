@@ -14,10 +14,10 @@ Agent pisze kod. Ty robisz konta i sekrety. **Ta faza: tylko Android** (iOS ewen
 
 ## Co już zrobione
 
-1. Projekt Firebase **`yard-rota`** i aplikacja Android `com.shooters.rota`.
+1. Projekt Firebase **`yard-rota`** i aplikacja Android `com.shunters.rota`.
 2. Plik klienta leży w repo:  
    `apps/yard_rota_flutter/android/app/google-services.json`
-3. (Opcjonalnie) druga appka Android `com.shooters.rota.dev` w Firebase — przydatna do buildów debug. Jeśli jej nie ma, debug z sufiksem `.dev` może nie dostać FCM.
+3. (Opcjonalnie) druga appka Android `com.shunters.rota.dev` w Firebase — przydatna do buildów debug. Jeśli jej nie ma, debug z sufiksem `.dev` może nie dostać FCM.
 
 ## Co jeszcze robisz Ty
 

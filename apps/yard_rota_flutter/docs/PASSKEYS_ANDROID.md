@@ -15,7 +15,7 @@ True passkey sign-in (Supabase Auth WebAuthn). **PWA stays on email + password.*
 
 ## 2. SHA-256 fingerprints
 
-Android package / applicationId: **`com.shooters.rota`** (must match Play Console and `assetlinks.json`).
+Android package / applicationId: **`com.shunters.rota`** (must match Play Console and `assetlinks.json`).
 
 **Upload keystore** (already recorded in `public/.well-known/assetlinks.json`):
 
