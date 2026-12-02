@@ -1,6 +1,6 @@
 # Store release guide
 
-Bundle / application ID on every platform: **`com.shooters.rota`** (new Play package; previous Capacitor/Play ID was `com.yard.rota`). Version lives in `pubspec.yaml` (`version: 4.1.0+8`); bump the build number (`+N`) for every upload.
+Bundle / application ID on every platform: **`com.shooters.rota`** (new Play package; replaces the old Capacitor listing). Version lives in `pubspec.yaml`; bump the build number (`+N`) for every upload.
 
 ## 1. One-time setup
 
