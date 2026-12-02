@@ -31,6 +31,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Forgot password?'), findsOneWidget);
+    expect(find.text('Sign in with passkey'), findsOneWidget);
     expect(find.text('Create account'), findsOneWidget);
     expect(find.text('Privacy Policy'), findsOneWidget);
     expect(find.text('Terms of Use'), findsOneWidget);

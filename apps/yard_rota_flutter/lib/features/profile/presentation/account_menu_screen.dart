@@ -11,6 +11,7 @@ import '../../../core/ui/app_toast.dart';
 import '../../../core/ui/glass_bar_surface.dart';
 import '../../../core/ui/menu_group.dart';
 import '../../about/presentation/about_screen.dart';
+import '../../auth/presentation/security_passkeys_screen.dart';
 import '../../home/data/stage_one_repository.dart';
 import '../../notifications/presentation/notifications_screen.dart';
 import '../../push/push_messaging_service.dart';
@@ -224,6 +225,15 @@ class AccountMenuScreen extends StatelessWidget {
                     darkHomeWallpaper: darkHomeWallpaper,
                     pushMessaging: pushMessaging,
                   ),
+                ),
+              ),
+              MenuTile(
+                icon: Icons.fingerprint_rounded,
+                title: 'Security',
+                subtitle: 'Passkeys and sign-in options',
+                onTap: () => _push(
+                  context,
+                  (_) => SecurityPasskeysScreen(apiClient: apiClient),
                 ),
               ),
               MenuTile(

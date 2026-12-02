@@ -38,7 +38,8 @@ android {
         // Must match google-services.json (com.yard.rota). Do not add a .dev suffix
         // until a matching Firebase Android app exists for that package.
         applicationId = "com.yard.rota"
-        minSdk = maxOf(flutter.minSdkVersion, 21)
+        // passkeys_android requires minSdk 23+.
+        minSdk = maxOf(flutter.minSdkVersion, 23)
         targetSdk = maxOf(flutter.targetSdkVersion, 35)
         versionCode = flutter.versionCode
         versionName = flutter.versionName

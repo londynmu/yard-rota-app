@@ -10,6 +10,7 @@ Bundle / application ID on every platform: **`com.yard.rota`** (same ID as the e
 2. Auth → URL Configuration → Redirect URLs: add `yardrota://auth-confirmation` and `yardrota://reset-password`.
 3. Make sure `https://shunters.net/privacy-policy.html`, `/terms.html` and `/delete-account.html` are deployed (web app `public/`).
 4. Create the support mailbox used in the app and legal pages (`support@shunters.net`, override with `--dart-define=SUPPORT_EMAIL=...`).
+5. **Passkeys (Android):** follow [`PASSKEYS_ANDROID.md`](PASSKEYS_ANDROID.md) — enable Auth Passkeys with RP ID `shunters.net`, keep Email provider on (PWA), put Play + upload SHA-256 into `public/.well-known/assetlinks.json`.
 
 ### Android signing
 

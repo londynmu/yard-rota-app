@@ -13,6 +13,7 @@ class LoginScreen extends StatefulWidget {
     this.errorMessage,
     this.noticeMessage,
     required this.onLogin,
+    this.onPasskeyLogin,
     this.onRegister,
     this.onForgotPassword,
   });
@@ -23,6 +24,9 @@ class LoginScreen extends StatefulWidget {
   /// Persistent message above the form, e.g. after an expired email link.
   final String? noticeMessage;
   final Future<void> Function(String email, String password) onLogin;
+
+  /// Optional passwordless passkey sign-in (Android). Password remains available.
+  final Future<void> Function()? onPasskeyLogin;
   final VoidCallback? onRegister;
   final VoidCallback? onForgotPassword;
 
@@ -84,6 +88,7 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     final notice = widget.noticeMessage;
+    final passkeyLogin = widget.onPasskeyLogin;
 
     return AuthScaffold(
       title: 'Yard Rota',
@@ -94,6 +99,21 @@ class _LoginScreenState extends State<LoginScreen> {
         if (notice != null) ...[
           AuthNoticeCard(message: notice, icon: Icons.link_off_rounded),
           const SizedBox(height: AppSpacing.lg),
+        ],
+        if (passkeyLogin != null) ...[
+          AppButton(
+            label: widget.isLoading
+                ? 'Signing in...'
+                : 'Sign in with passkey',
+            onPressed: widget.isLoading ? null : () => passkeyLogin(),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Text(
+            'Or use email and password',
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+          const SizedBox(height: AppSpacing.md),
         ],
         AutofillGroup(
           child: MenuGroup(

@@ -36,6 +36,11 @@
 -keep interface okhttp3.** { *; }
 -keep class okio.** { *; }
 
+# Android Credential Manager / passkeys plugin
+-dontwarn androidx.credentials.**
+-keep class androidx.credentials.** { *; }
+-keep class com.corbado.passkeys_android.** { *; }
+
 # Kotlin
 -keep class kotlin.Metadata { *; }
 -dontwarn kotlin.**
