@@ -1,4 +1,4 @@
-package com.yard.rota
+package com.shooters.rota
 
 import io.flutter.embedding.android.FlutterActivity
 

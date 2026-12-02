@@ -18,7 +18,7 @@ if (hasReleaseKeystore) {
 }
 
 android {
-    namespace = "com.yard.rota"
+    namespace = "com.shooters.rota"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -35,9 +35,9 @@ android {
 
     defaultConfig {
         // Same ID as the previous Capacitor build so the Flutter app ships as an update.
-        // Must match google-services.json (com.yard.rota). Do not add a .dev suffix
+        // Must match google-services.json (com.shooters.rota). Do not add a .dev suffix
         // until a matching Firebase Android app exists for that package.
-        applicationId = "com.yard.rota"
+        applicationId = "com.shooters.rota"
         // passkeys_android requires minSdk 23+.
         minSdk = maxOf(flutter.minSdkVersion, 23)
         targetSdk = maxOf(flutter.targetSdkVersion, 35)
