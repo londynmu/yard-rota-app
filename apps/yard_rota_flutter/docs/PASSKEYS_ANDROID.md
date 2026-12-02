@@ -15,19 +15,25 @@ True passkey sign-in (Supabase Auth WebAuthn). **PWA stays on email + password.*
 
 ## 2. SHA-256 fingerprints
 
-Upload keystore (`~/yard-rota-upload.jks`, alias `upload`):
+**Upload keystore** (already recorded in `public/.well-known/assetlinks.json`):
+
+`E0:0E:C8:85:DC:B0:C3:EF:95:44:45:F5:86:34:FD:1C:2E:74:72:E7:47:60:54:A0:7C:61:79:56:6B:7E:5B:6A`
+
+Optional Supabase Origins add-on for that cert:
+
+`android:apk-key-hash:4A7Ihdyww--VREX1hjT9HC50cudHYFSgfGF5Vmt-W2o`
+
+Still required for Play-installed builds: copy **App signing key certificate SHA-256** from Google Play Console → App integrity and append it to `sha256_cert_fingerprints` in `assetlinks.json`.
+
+Optional local debug fingerprint (only for `flutter run` debug builds):
 
 ```bash
-keytool -list -v -keystore ~/yard-rota-upload.jks -alias upload
+"/Applications/Android Studio.app/Contents/jbr/Contents/Home/bin/keytool" -list -v \
+  -keystore ~/.android/debug.keystore \
+  -alias androiddebugkey -storepass android -keypass android
 ```
 
-Also copy **App signing key certificate SHA-256** from Google Play Console → App integrity.
-
-Put **both** values (colon-separated hex) into:
-
-`public/.well-known/assetlinks.json`
-
-Replace the `REPLACE_WITH_*` placeholders. Redeploy web (merge to `flutter` / Netlify) so:
+Redeploy web (merge to `flutter` / Netlify) so:
 
 `https://shunters.net/.well-known/assetlinks.json`
 
