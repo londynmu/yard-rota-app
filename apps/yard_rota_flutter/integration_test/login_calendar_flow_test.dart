@@ -23,8 +23,9 @@ void main() {
     await tester.enterText(find.byType(TextField).at(0), 'crew@yardrota.com');
     await tester.enterText(find.byType(TextField).at(1), 'yard123');
     await tester.pump();
-    final signInButton = tester.widget<ElevatedButton>(
-      find.byType(ElevatedButton),
+    // Primary AppButton is an OutlinedButton (neutral outline style).
+    final signInButton = tester.widget<OutlinedButton>(
+      find.widgetWithText(OutlinedButton, 'Sign in'),
     );
     expect(signInButton.onPressed, isNotNull);
     await tester.tap(find.text('Sign in'));
