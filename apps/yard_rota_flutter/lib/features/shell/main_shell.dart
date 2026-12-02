@@ -7,7 +7,6 @@ import '../../core/theme/home_wallpaper.dart';
 import '../../core/ui/connectivity_banner.dart';
 import '../calendar/data/availability_repository.dart';
 import '../calendar/data/calendar_repository.dart';
-import '../home/presentation/home_hub_screen.dart';
 import '../home/data/stage_one_repository.dart';
 import '../my_rota/data/my_rota_repository.dart';
 import '../pre_check/data/pre_check_repository.dart';
@@ -18,8 +17,8 @@ import '../stage_two/data/stage_two_repository.dart';
 import '../transport/presentation/transport_manager_shell.dart';
 import 'home_shell_screen.dart';
 
-/// Root shell after sign-in. Shunters and admins get the bottom-menu layout;
-/// pure transport managers get Today-first shell; VMU keeps the tile hub.
+/// Root shell after sign-in. Shunters, admins and VMU get the bottom-menu
+/// layout; pure transport managers get Today-first shell.
 class MainShell extends StatelessWidget {
   const MainShell({
     super.key,
@@ -113,59 +112,30 @@ class MainShell extends StatelessWidget {
       );
     }
 
-    final usesTileHub = !session.isAdmin && session.isVmu;
-    if (!usesTileHub) {
-      return AnnotatedRegion<SystemUiOverlayStyle>(
-        value: overlay,
-        child: ConnectivityBanner(
-          child: HomeShellScreen(
-            apiClient: apiClient,
-            session: session,
-            calendarRepository: calendarRepository,
-            availabilityRepository: availabilityRepository,
-            myRotaRepository: myRotaRepository,
-            statsRepository: statsRepository,
-            preCheckRepository: preCheckRepository,
-            stageOneRepository: stageOneRepository,
-            stageTwoRepository: stageTwoRepository,
-            stageThreeRepository: stageThreeRepository,
-            pushMessaging: pushMessaging,
-            onLogout: onLogout,
-            onProfileSaved: onProfileSaved,
-            themeMode: themeMode,
-            onThemeModeChanged: onThemeModeChanged,
-            lightHomeWallpaper: lightHomeWallpaper,
-            darkHomeWallpaper: darkHomeWallpaper,
-            onLightHomeWallpaperChanged: onLightHomeWallpaperChanged,
-            onDarkHomeWallpaperChanged: onDarkHomeWallpaperChanged,
-          ),
-        ),
-      );
-    }
-
+    // Admin / VMU / shunter: same user bottom-nav shell (no Admin/VMU panels).
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: overlay,
       child: ConnectivityBanner(
-        child: HomeHubScreen(
+        child: HomeShellScreen(
           apiClient: apiClient,
+          session: session,
+          calendarRepository: calendarRepository,
+          availabilityRepository: availabilityRepository,
+          myRotaRepository: myRotaRepository,
+          statsRepository: statsRepository,
+          preCheckRepository: preCheckRepository,
+          stageOneRepository: stageOneRepository,
+          stageTwoRepository: stageTwoRepository,
+          stageThreeRepository: stageThreeRepository,
+          pushMessaging: pushMessaging,
+          onLogout: onLogout,
+          onProfileSaved: onProfileSaved,
           themeMode: themeMode,
           onThemeModeChanged: onThemeModeChanged,
           lightHomeWallpaper: lightHomeWallpaper,
           darkHomeWallpaper: darkHomeWallpaper,
           onLightHomeWallpaperChanged: onLightHomeWallpaperChanged,
           onDarkHomeWallpaperChanged: onDarkHomeWallpaperChanged,
-          onLogout: onLogout,
-          onProfileSaved: onProfileSaved,
-          session: session,
-          calendarRepository: calendarRepository,
-          availabilityRepository: availabilityRepository,
-          myRotaRepository: myRotaRepository,
-          preCheckRepository: preCheckRepository,
-          statsRepository: statsRepository,
-          stageOneRepository: stageOneRepository,
-          stageTwoRepository: stageTwoRepository,
-          stageThreeRepository: stageThreeRepository,
-          pushMessaging: pushMessaging,
         ),
       ),
     );

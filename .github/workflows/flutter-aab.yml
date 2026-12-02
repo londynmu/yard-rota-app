@@ -1,0 +1,118 @@
+# Builds a signed Android App Bundle for Google Play.
+# Requires repository secrets (Settings → Secrets and variables → Actions):
+#   ANDROID_KEYSTORE_BASE64  — base64 of ~/yard-rota-upload.jks
+#   ANDROID_KEYSTORE_PASSWORD
+#   ANDROID_KEY_PASSWORD
+#   ANDROID_KEY_ALIAS        — usually "upload"
+#   GOOGLE_SERVICES_JSON     — full contents of android/app/google-services.json
+#
+# Manual: Actions → Flutter AAB → Run workflow
+# Also runs on tags matching v* (e.g. v4.1.0+9)
+
+name: Flutter AAB
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+concurrency:
+  group: flutter-aab-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  appbundle:
+    name: Build signed appbundle
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: apps/yard_rota_flutter
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.44.0
+          channel: stable
+          cache: true
+
+      # NDK llvm-strip is required for --obfuscate / --split-debug-info.
+      # Must match flutter.ndkVersion / android.ndkVersion (28.2.13676358).
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install NDK for native strip
+        run: |
+          sdkmanager --install "ndk;28.2.13676358"
+          ndk_home="${ANDROID_HOME}/ndk/28.2.13676358"
+          if [ ! -x "${ndk_home}/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" ]; then
+            echo "llvm-strip missing under ${ndk_home}"
+            exit 1
+          fi
+          echo "ANDROID_NDK_HOME=${ndk_home}" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=${ndk_home}" >> "$GITHUB_ENV"
+        working-directory: .
+
+      - name: Require Android signing secrets
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          missing=0
+          for v in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_PASSWORD ANDROID_KEY_ALIAS GOOGLE_SERVICES_JSON; do
+            if [ -z "${!v}" ]; then
+              echo "Missing secret: $v"
+              missing=1
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then
+            echo "Add the secrets listed in apps/yard_rota_flutter/docs/STORE_RELEASE.md"
+            exit 1
+          fi
+        working-directory: .
+
+      - name: Write google-services.json
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: printf '%s\n' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
+
+      - name: Decode keystore and write key.properties
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          KEYSTORE_PATH="${RUNNER_TEMP}/yard-rota-upload.jks"
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          {
+            echo "storePassword=$ANDROID_KEYSTORE_PASSWORD"
+            echo "keyPassword=$ANDROID_KEY_PASSWORD"
+            echo "keyAlias=$ANDROID_KEY_ALIAS"
+            echo "storeFile=$KEYSTORE_PATH"
+          } > android/key.properties
+
+      - run: flutter pub get
+
+      - name: Build appbundle
+        run: >
+          flutter build appbundle --release
+          --obfuscate
+          --split-debug-info=build/symbols
+
+      - name: Upload AAB artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: yard-rota-release-aab
+          path: apps/yard_rota_flutter/build/app/outputs/bundle/release/app-release.aab
+
+      - name: Upload Dart obfuscation symbols
+        uses: actions/upload-artifact@v4
+        with:
+          name: yard-rota-dart-symbols
+          path: apps/yard_rota_flutter/build/symbols

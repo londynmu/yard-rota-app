@@ -164,7 +164,7 @@ void main() {
     AppToast.dismissPending();
   });
 
-  testWidgets('admin gets an admin tab with management shortcuts', (
+  testWidgets('admin account keeps transport and desktop notice', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -181,19 +181,25 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(HomeShellScreen), findsOneWidget);
-    expect(find.text('Account'), findsNothing);
+    expect(find.text('Admin'), findsNothing);
 
-    await tester.tap(find.text('Admin'));
+    await tester.tap(find.text('Account'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Admin Panel'), findsOneWidget);
-    expect(find.text('VMU'), findsOneWidget);
+    expect(
+      find.text(
+        'Admin tools are available on the computer website. Please sign in there.',
+      ),
+      findsOneWidget,
+    );
     expect(find.text('Transport Dashboard'), findsOneWidget);
+    expect(find.text('Admin Panel'), findsNothing);
+    expect(find.text('VMU'), findsNothing);
     expect(find.text('Profile'), findsOneWidget);
     AppToast.dismissPending();
   });
 
-  testWidgets('vmu user keeps the tile hub', (tester) async {
+  testWidgets('vmu user uses the same bottom-menu shell', (tester) async {
     await tester.pumpWidget(
       YardRotaApp(
         apiClient: _RestoredSessionClient(
@@ -207,9 +213,12 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.byType(HomeHubScreen), findsOneWidget);
-    expect(find.byType(HomeShellScreen), findsNothing);
+    expect(find.byType(HomeShellScreen), findsOneWidget);
+    expect(find.byType(HomeHubScreen), findsNothing);
+    expect(find.text('Account'), findsOneWidget);
     AppToast.dismissPending();
+    // Drain calendar prefetch timers from HomeShell (was hub before).
+    await tester.pump(const Duration(seconds: 3));
   });
 
   testWidgets('requires an incomplete user to finish their profile', (

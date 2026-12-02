@@ -4,7 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 const String _kThemeModeKey = 'app_theme_mode';
 
 /// App default when nothing is saved yet (cold start / first install).
-const ThemeMode kDefaultThemeMode = ThemeMode.light;
+const ThemeMode kDefaultThemeMode = ThemeMode.system;
 
 ThemeMode themeModeFromStorageValue(String? raw) {
   switch (raw) {
@@ -15,7 +15,7 @@ ThemeMode themeModeFromStorageValue(String? raw) {
     case 'system':
       return ThemeMode.system;
     default:
-      // null / unknown → light (avoids a dark flash before prefs exist).
+      // null / unknown → follow the phone (first launch).
       return kDefaultThemeMode;
   }
 }

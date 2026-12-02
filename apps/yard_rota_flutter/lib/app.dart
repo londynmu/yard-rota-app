@@ -9,10 +9,12 @@ import 'core/network/models.dart';
 import 'core/network/network_policy.dart';
 import 'core/network/perf_metrics.dart';
 import 'core/network/retry_executor.dart';
+import 'core/theme/app_appearance.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/app_tokens.dart';
 import 'core/theme/home_wallpaper.dart';
 import 'core/theme/home_wallpaper_storage.dart';
+import 'core/theme/theme_mode_storage.dart';
 import 'features/auth/presentation/login_screen.dart';
 import 'features/auth/presentation/auth_flow_screens.dart';
 import 'features/auth/presentation/auth_scaffold.dart';
@@ -27,7 +29,6 @@ import 'features/shell/main_shell.dart';
 import 'features/stats/data/stats_repository.dart';
 import 'features/stage_three/data/stage_three_repository.dart';
 import 'features/stage_two/data/stage_two_repository.dart';
-import 'core/theme/theme_mode_storage.dart';
 
 class YardRotaApp extends StatefulWidget {
   const YardRotaApp({
@@ -185,6 +186,19 @@ class _YardRotaAppState extends State<YardRotaApp> with WidgetsBindingObserver {
     }
   }
 
+  @override
+  void didChangePlatformBrightness() {
+    _syncSystemChrome();
+  }
+
+  void _syncSystemChrome() {
+    applySystemChromeForAppearance(
+      themeMode: _themeMode,
+      platformBrightness:
+          WidgetsBinding.instance.platformDispatcher.platformBrightness,
+    );
+  }
+
   Future<void> _bootstrap() async {
     final restored = await RetryExecutor.run(
       task: _apiClient.restoreSession,
@@ -286,8 +300,8 @@ class _YardRotaAppState extends State<YardRotaApp> with WidgetsBindingObserver {
     setState(() {
       _session = null;
       _loginError = null;
-      // Keep in-memory theme/wallpaper — AuthTheme already forces light on
-      // sign-in screens; resetting here left users on defaults after re-login.
+      // Keep in-memory theme/wallpaper so AuthTheme and shell stay consistent
+      // across logout/login (prefs already hold the same values).
     });
     await _localDb.clearAllUserData();
   }
@@ -338,6 +352,7 @@ class _YardRotaAppState extends State<YardRotaApp> with WidgetsBindingObserver {
     setState(() {
       _themeMode = mode;
     });
+    _syncSystemChrome();
   }
 
   Future<void> _handleLightHomeWallpaperChanged(
@@ -375,24 +390,29 @@ class _YardRotaAppState extends State<YardRotaApp> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Yard Rota',
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.light(),
-      darkTheme: AppTheme.dark(),
+    return AppAppearanceScope(
       themeMode: _themeMode,
-      builder: (context, child) => ColoredBox(
-        color: Theme.of(context).scaffoldBackgroundColor,
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(
-              maxWidth: AppComponentTokens.maxContentWidth,
+      lightHomeWallpaper: _lightHomeWallpaper,
+      darkHomeWallpaper: _darkHomeWallpaper,
+      child: MaterialApp(
+        title: 'Yard Rota',
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.light(),
+        darkTheme: AppTheme.dark(),
+        themeMode: _themeMode,
+        builder: (context, child) => ColoredBox(
+          color: Theme.of(context).scaffoldBackgroundColor,
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                maxWidth: AppComponentTokens.maxContentWidth,
+              ),
+              child: child,
             ),
-            child: child,
           ),
         ),
+        home: _resolveHome(),
       ),
-      home: _resolveHome(),
     );
   }
 

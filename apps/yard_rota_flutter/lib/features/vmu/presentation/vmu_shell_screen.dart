@@ -19,7 +19,7 @@ enum VmuSection { defects, preChecks }
 List<VmuSection> vmuSectionsForSession(UserSession session) =>
     session.isAdmin || session.isVmu ? VmuSection.values : const [];
 
-class VmuShellScreen extends StatefulWidget {
+class VmuShellScreen extends StatelessWidget {
   const VmuShellScreen({
     super.key,
     required this.repository,
@@ -31,61 +31,19 @@ class VmuShellScreen extends StatefulWidget {
   final VmuSection initialSection;
 
   @override
-  State<VmuShellScreen> createState() => _VmuShellScreenState();
-}
-
-class _VmuShellScreenState extends State<VmuShellScreen> {
-  late VmuSection _section = widget.initialSection;
-
-  @override
   Widget build(BuildContext context) {
-    if (vmuSectionsForSession(widget.session).isEmpty) {
-      return const Scaffold(
-        body: Center(child: Text('VMU access is required.')),
-      );
-    }
+    // VMU board stays on the computer website; mobile keeps a hard gate.
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('VMU'),
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(52),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.lg,
-              0,
-              AppSpacing.lg,
-              AppSpacing.sm,
-            ),
-            child: SegmentedButton<VmuSection>(
-              segments: const [
-                ButtonSegment(
-                  value: VmuSection.defects,
-                  label: Text('Defects'),
-                  icon: Icon(Icons.build_outlined),
-                ),
-                ButtonSegment(
-                  value: VmuSection.preChecks,
-                  label: Text('PreChecks'),
-                  icon: Icon(Icons.fact_check_outlined),
-                ),
-              ],
-              selected: {_section},
-              onSelectionChanged: (value) =>
-                  setState(() => _section = value.first),
-            ),
+      appBar: AppBar(title: const Text('VMU')),
+      body: const Padding(
+        padding: EdgeInsets.all(AppSpacing.lg),
+        child: Center(
+          child: Text(
+            'Admin tools are available on the computer website. Please sign in there.',
+            textAlign: TextAlign.center,
           ),
         ),
       ),
-      body: switch (_section) {
-        VmuSection.defects => DefectBoardScreen(
-          repository: widget.repository,
-          session: widget.session,
-        ),
-        VmuSection.preChecks => PreCheckManagementScreen(
-          repository: widget.repository,
-          session: widget.session,
-        ),
-      },
     );
   }
 }

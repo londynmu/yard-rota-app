@@ -14,15 +14,66 @@ Bundle / application ID on every platform: **`com.yard.rota`** (same ID as the e
 ### Android signing
 
 ```bash
+# Prefer Android Studio JBR keytool if system Java is missing:
+#   "/Applications/Android Studio.app/Contents/jbr/Contents/Home/bin/keytool"
 keytool -genkey -v -keystore ~/yard-rota-upload.jks -keyalg RSA -keysize 2048 -validity 10000 -alias upload
 cp android/key.properties.example android/key.properties   # fill in passwords + storeFile
 ```
 
+Local upload keystore (git-ignored): `~/yard-rota-upload.jks` + `android/key.properties`.
+**Back up both** — losing them blocks Play updates. Never commit them.
+
 If `com.yard.rota` was already uploaded from the Capacitor project, sign with **the same upload key** (or reset it in Play Console → App integrity). Enable Play App Signing.
+
+Release builds use R8 (`minify` + `shrinkResources`) with `android/app/proguard-rules.pro` (Flutter / Firebase / auth keeps). After changing ProGuard rules, smoke-test a **release** build: login, session restore, FCM init.
+
+Release Android builds strip `IntegrationTestPlugin` from
+`GeneratedPluginRegistrant.java` in `android/app/build.gradle.kts` (Flutter still
+injects that *dev* plugin into the registrant; without the strip, release compile
+fails with `package dev.flutter.plugins.integration_test does not exist`).
+
+Obfuscated bundles (`--obfuscate --split-debug-info=build/symbols`) need:
+
+1. NDK **llvm-strip** — install NDK `28.2.13676358` (Flutter 3.44 default) and export:
+   ```bash
+   export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
+   # or add ndk.dir=.../ndk/28.2.13676358 to android/local.properties
+   ```
+2. Recent **cmdline-tools** (SDK XML v4+) so `apkanalyzer` can see `build-tools`.  
+   Homebrew’s old `cmdline-tools` symlink under `$ANDROID_HOME/cmdline-tools/latest` breaks Flutter’s post-build strip check with `Cannot locate latest build tools` / `failed to strip debug symbols`, even when the `.aab` was written. Prefer the package from `sdkmanager "cmdline-tools;latest"` (not an outdated Homebrew link).
+
+### Firebase `google-services.json`
+
+File is **not** tracked in git (`android/app/google-services.json`). Keep a local copy; CI uses secret `GOOGLE_SERVICES_JSON`.
+
+Template: `android/app/google-services.json.example`.
+
+**API key rotation (required once the key was in git history):**
+
+1. Google Cloud Console → project `yard-rota` → APIs & Services → Credentials.
+2. Find the Android API key that matches the old `google-services.json` (`AIza…`).
+3. Restrict or delete it; create a new key restricted to Android app `com.yard.rota` + needed APIs.
+4. Firebase Console → Project settings → Your apps → Android → download a fresh `google-services.json` into `android/app/`.
+5. Update GitHub Actions secret `GOOGLE_SERVICES_JSON` with the new file contents.
+6. Optional: rewrite git history to purge the old file (`git filter-repo`) — **only with owner approval** (force-push).
 
 ### iOS / macOS signing
 
 Open `ios/Runner.xcworkspace` and `macos/Runner.xcworkspace` in Xcode → Runner target → Signing & Capabilities → select the team. Register `com.yard.rota` in App Store Connect (one app record can hold both iOS and macOS).
+
+### GitHub Actions (signed AAB)
+
+Workflow: `.github/workflows/flutter-aab.yml` (`workflow_dispatch` or tag `v*`).
+
+Secrets to add in the repo:
+
+| Secret | Value |
+|---|---|
+| `ANDROID_KEYSTORE_BASE64` | `base64 -i ~/yard-rota-upload.jks \| pbcopy` |
+| `ANDROID_KEYSTORE_PASSWORD` | from local `android/key.properties` |
+| `ANDROID_KEY_PASSWORD` | from local `android/key.properties` |
+| `ANDROID_KEY_ALIAS` | `upload` |
+| `GOOGLE_SERVICES_JSON` | full contents of local `android/app/google-services.json` |
 
 ## 2. Build commands
 
