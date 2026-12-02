@@ -27,6 +27,11 @@ If `com.yard.rota` was already uploaded from the Capacitor project, sign with **
 
 Release builds use R8 (`minify` + `shrinkResources`) with `android/app/proguard-rules.pro` (Flutter / Firebase / auth keeps). After changing ProGuard rules, smoke-test a **release** build: login, session restore, FCM init.
 
+Release Android builds strip `IntegrationTestPlugin` from
+`GeneratedPluginRegistrant.java` in `android/app/build.gradle.kts` (Flutter still
+injects that *dev* plugin into the registrant; without the strip, release compile
+fails with `package dev.flutter.plugins.integration_test does not exist`).
+
 Obfuscated bundles (`--obfuscate --split-debug-info=build/symbols`) need:
 
 1. NDK **llvm-strip** — install NDK `28.2.13676358` (Flutter 3.44 default) and export:

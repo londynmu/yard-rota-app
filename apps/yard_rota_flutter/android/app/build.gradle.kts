@@ -86,3 +86,30 @@ dependencies {
 flutter {
     source = "../.."
 }
+
+// Flutter regenerates GeneratedPluginRegistrant with IntegrationTestPlugin even
+// for release, but that plugin is a Dart *dev* dependency and is missing from
+// the release classpath. Strip it before release Java compile.
+tasks.configureEach {
+    if (name.contains("Release", ignoreCase = true) &&
+        name.contains("JavaWithJavac", ignoreCase = true)
+    ) {
+        doFirst {
+            val registrant =
+                file("src/main/java/io/flutter/plugins/GeneratedPluginRegistrant.java")
+            if (!registrant.exists()) return@doFirst
+            val original = registrant.readText()
+            val cleaned =
+                original.replace(
+                    Regex(
+                        """\n\s*try \{\s*\n\s*flutterEngine\.getPlugins\(\)\.add\(new\s+dev\.flutter\.plugins\.integration_test\.IntegrationTestPlugin\(\)\);\s*\n\s*\} catch \(Exception e\) \{\s*\n\s*Log\.e\(TAG, "Error registering plugin integration_test,[^"]+", e\);\s*\n\s*\}""",
+                    ),
+                    "",
+                )
+            if (cleaned != original) {
+                registrant.writeText(cleaned)
+                logger.lifecycle("Stripped IntegrationTestPlugin from GeneratedPluginRegistrant for release")
+            }
+        }
+    }
+}
