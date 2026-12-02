@@ -25,6 +25,9 @@ lighthouse-reports/nav-detail-*.json
 .env.production
 .env.development
 
+# Firebase Android client config (local / CI secret only)
+apps/yard_rota_flutter/android/app/google-services.json
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
