@@ -8,6 +8,7 @@ import 'core/local_db/app_local_database.dart';
 import 'core/network/supabase_api_client.dart';
 import 'core/network/supabase_config.dart';
 import 'core/platform/device_capabilities.dart';
+import 'core/theme/app_appearance.dart';
 import 'core/theme/home_wallpaper_storage.dart';
 import 'core/theme/theme_mode_storage.dart';
 import 'features/push/push_messaging_service.dart';
@@ -38,15 +39,16 @@ Future<void> _bootstrap() async {
   }
   await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
 
-  // Read theme prefs before any frame so MaterialApp / AuthTheme start light.
+  // Read theme prefs before any frame so auth matches MaterialApp (system by
+  // default on first launch).
   final initialThemeMode = await readSavedThemeMode();
   final initialLightWallpaper = await readSavedLightHomeWallpaper();
   final initialDarkWallpaper = await readSavedDarkHomeWallpaper();
 
-  // Dark status-bar icons on a light splash (avoids a black system chrome gap).
-  if (initialThemeMode != ThemeMode.dark) {
-    SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle.dark);
-  }
+  applySystemChromeForAppearance(
+    themeMode: initialThemeMode,
+    platformBrightness: binding.platformDispatcher.platformBrightness,
+  );
 
   await Supabase.initialize(
     url: SupabaseConfig.url,

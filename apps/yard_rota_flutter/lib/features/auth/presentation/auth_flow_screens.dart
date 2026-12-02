@@ -393,8 +393,8 @@ class _WaitingForApprovalScreenState extends State<WaitingForApprovalScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // AuthScaffold forces light; use matching semantic colours for icons.
-    const colors = AppColorsScheme.light;
+    // Match AuthTheme / MaterialApp brightness (system or saved preference).
+    final colors = context.appColors;
     final rejected = widget.session.isRejected;
     return AuthScaffold(
       title: rejected ? 'Account access denied' : 'Profile awaiting approval',
