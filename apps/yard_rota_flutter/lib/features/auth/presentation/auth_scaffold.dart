@@ -22,6 +22,7 @@ class AuthScaffold extends StatelessWidget {
     this.iconBackground,
     this.showLegalFooter = false,
     this.alignToTop = false,
+    this.showHeaderCard = true,
   });
 
   final String title;
@@ -36,6 +37,10 @@ class AuthScaffold extends StatelessWidget {
   /// vertically centred for a calmer first impression.
   final bool alignToTop;
 
+  /// Account-style header card. Login unlock / onboarding set this false and
+  /// draw their own calm hero instead.
+  final bool showHeaderCard;
+
   @override
   Widget build(BuildContext context) {
     return AuthTheme(
@@ -43,14 +48,16 @@ class AuthScaffold extends StatelessWidget {
         alignToTop: alignToTop,
         footer: showLegalFooter ? const _LegalFooter() : null,
         children: [
-          AuthHeaderCard(
-            title: title,
-            subtitle: subtitle,
-            icon: icon,
-            iconForeground: iconForeground,
-            iconBackground: iconBackground,
-          ),
-          const SizedBox(height: AppSpacing.md),
+          if (showHeaderCard) ...[
+            AuthHeaderCard(
+              title: title,
+              subtitle: subtitle,
+              icon: icon,
+              iconForeground: iconForeground,
+              iconBackground: iconBackground,
+            ),
+            const SizedBox(height: AppSpacing.md),
+          ],
           ...children,
         ],
       ),

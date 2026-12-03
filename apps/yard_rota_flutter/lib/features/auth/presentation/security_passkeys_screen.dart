@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/auth/passkey_device_prefs.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/models.dart';
 import '../../../core/network/network_policy.dart';
@@ -40,6 +41,7 @@ class _SecurityPasskeysScreenState extends State<SecurityPasskeysScreen> {
     });
     try {
       final list = await widget.apiClient.listPasskeys();
+      await writePasskeyOnDeviceHint(list.isNotEmpty);
       if (!mounted) return;
       setState(() {
         _passkeys = list;
@@ -58,6 +60,7 @@ class _SecurityPasskeysScreenState extends State<SecurityPasskeysScreen> {
     setState(() => _busy = true);
     try {
       await widget.apiClient.registerPasskey(friendlyName: 'Android phone');
+      await writePasskeyOnDeviceHint(true);
       if (!mounted) return;
       AppToast.success(
         context,
@@ -105,6 +108,9 @@ class _SecurityPasskeysScreenState extends State<SecurityPasskeysScreen> {
       if (!mounted) return;
       AppToast.success(context, 'Passkey removed.');
       await _reload();
+      if (_passkeys.isEmpty) {
+        await writePasskeyOnDeviceHint(false);
+      }
     } catch (error) {
       if (!mounted) return;
       AppToast.warning(

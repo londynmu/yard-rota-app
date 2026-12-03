@@ -1,8 +1,11 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'core/auth/passkey_device_prefs.dart';
 import 'core/network/api_client.dart';
 import 'core/local_db/app_local_database.dart';
 import 'core/network/models.dart';
@@ -18,6 +21,7 @@ import 'core/theme/theme_mode_storage.dart';
 import 'features/auth/presentation/login_screen.dart';
 import 'features/auth/presentation/auth_flow_screens.dart';
 import 'features/auth/presentation/auth_scaffold.dart';
+import 'features/auth/presentation/passkey_onboarding_screen.dart';
 import 'features/calendar/data/availability_repository.dart';
 import 'features/calendar/data/calendar_repository.dart';
 import 'features/home/data/stage_one_repository.dart';
@@ -85,8 +89,15 @@ class _YardRotaAppState extends State<YardRotaApp> with WidgetsBindingObserver {
 
   bool _isBootstrapping = true;
   bool _isLoginLoading = false;
+  bool _preferPasskeyLogin = false;
+  bool _showPasskeyOnboarding = false;
+  bool _passkeyOnboardingBusy = false;
+  String? _passkeyOnboardingError;
   String? _loginError;
   String? _authNotice;
+
+  bool get _passkeysSupported =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
   late ThemeMode _themeMode;
   late LightHomeWallpaper _lightHomeWallpaper;
   late DarkHomeWallpaper _darkHomeWallpaper;
@@ -200,6 +211,7 @@ class _YardRotaAppState extends State<YardRotaApp> with WidgetsBindingObserver {
   }
 
   Future<void> _bootstrap() async {
+    final preferPasskey = await readPasskeyOnDeviceHint();
     final restored = await RetryExecutor.run(
       task: _apiClient.restoreSession,
       retryUnauthorized: false,
@@ -210,12 +222,14 @@ class _YardRotaAppState extends State<YardRotaApp> with WidgetsBindingObserver {
 
     if (restored == null) {
       setState(() {
+        _preferPasskeyLogin = preferPasskey;
         _isBootstrapping = false;
       });
       _recordStartupSlo();
       return;
     }
     setState(() {
+      _preferPasskeyLogin = preferPasskey;
       _session = restored;
       _isBootstrapping = false;
     });
@@ -241,7 +255,11 @@ class _YardRotaAppState extends State<YardRotaApp> with WidgetsBindingObserver {
           requestTimeout: NetworkPolicy.authRequestTimeout,
         ),
       );
-      await _completeLogin(session, loginStopwatch);
+      await _completeLogin(
+        session,
+        loginStopwatch,
+        offerPasskeyOnboarding: _passkeysSupported,
+      );
     } catch (error) {
       _setLoginError(error, passwordFallback: true);
     } finally {
@@ -253,7 +271,7 @@ class _YardRotaAppState extends State<YardRotaApp> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _handlePasskeyLogin() async {
+  Future<void> _handlePasskeyLogin({bool autoPrompt = false}) async {
     setState(() {
       _isLoginLoading = true;
       _loginError = null;
@@ -270,8 +288,16 @@ class _YardRotaAppState extends State<YardRotaApp> with WidgetsBindingObserver {
           requestTimeout: NetworkPolicy.authRequestTimeout,
         ),
       );
+      await writePasskeyOnDeviceHint(true);
+      if (mounted) {
+        setState(() => _preferPasskeyLogin = true);
+      }
       await _completeLogin(session, loginStopwatch);
     } catch (error) {
+      // Auto-launch should fall back quietly to the normal login UI.
+      if (autoPrompt && _isQuietPasskeyFallback(error)) {
+        return;
+      }
       _setLoginError(error, passwordFallback: false);
     } finally {
       if (mounted) {
@@ -282,20 +308,111 @@ class _YardRotaAppState extends State<YardRotaApp> with WidgetsBindingObserver {
     }
   }
 
+  bool _isQuietPasskeyFallback(Object error) {
+    if (error is! UnauthorizedException) {
+      return false;
+    }
+    final detail = error.message.toLowerCase();
+    return detail.contains('cancel') ||
+        detail.contains('unavailable') ||
+        detail.contains('no passkey') ||
+        detail.contains('not found') ||
+        detail.contains('no credential');
+  }
+
   Future<void> _completeLogin(
     UserSession session,
-    Stopwatch loginStopwatch,
-  ) async {
+    Stopwatch loginStopwatch, {
+    bool offerPasskeyOnboarding = false,
+  }) async {
     if (!mounted) {
       return;
     }
     setState(() {
       _session = session;
+      _passkeyOnboardingError = null;
     });
     await _pushMessaging.syncTokenForCurrentUser();
     await _availabilityRepository.flushOutbox();
     loginStopwatch.stop();
     _recordMetric('auth.login_to_home', loginStopwatch.elapsed);
+
+    if (!offerPasskeyOnboarding || !_passkeysSupported) {
+      return;
+    }
+    final hasPasskey = await readPasskeyOnDeviceHint();
+    final seenOnboarding = await readPasskeyOnboardingSeen();
+    if (!mounted || hasPasskey || seenOnboarding) {
+      return;
+    }
+    setState(() {
+      _showPasskeyOnboarding = true;
+      _passkeyOnboardingBusy = false;
+      _passkeyOnboardingError = null;
+    });
+  }
+
+  Future<void> _handlePasskeyOnboardingAccept() async {
+    setState(() {
+      _passkeyOnboardingBusy = true;
+      _passkeyOnboardingError = null;
+    });
+    try {
+      await RetryExecutor.run(
+        task: () =>
+            _apiClient.registerPasskey(friendlyName: 'Android phone'),
+        retryUnauthorized: false,
+        requestTimeout: NetworkPolicy.authRequestTimeout,
+      );
+      await writePasskeyOnDeviceHint(true);
+      await writePasskeyOnboardingSeen(true);
+      try {
+        await _pushMessaging.clearTokenForCurrentUser();
+      } catch (_) {}
+      try {
+        await RetryExecutor.run(
+          task: _apiClient.signOut,
+          retryUnauthorized: false,
+        );
+      } catch (_) {}
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _session = null;
+        _showPasskeyOnboarding = false;
+        _passkeyOnboardingBusy = false;
+        _preferPasskeyLogin = true;
+        _authScreen = _AuthScreen.login;
+        _loginError = null;
+        _authNotice = null;
+      });
+      await _localDb.clearAllUserData();
+    } catch (error) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _passkeyOnboardingBusy = false;
+        _passkeyOnboardingError = error is UnauthorizedException
+            ? (error.message.trim().isEmpty
+                  ? 'Could not create passkey. Try again or choose Not now.'
+                  : error.message.trim())
+            : 'Could not create passkey. Try again or choose Not now.';
+      });
+    }
+  }
+
+  Future<void> _handlePasskeyOnboardingSkip() async {
+    await writePasskeyOnboardingSeen(true);
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _showPasskeyOnboarding = false;
+      _passkeyOnboardingBusy = false;
+      _passkeyOnboardingError = null;
+    });
   }
 
   void _setLoginError(Object error, {required bool passwordFallback}) {
@@ -495,8 +612,9 @@ class _YardRotaAppState extends State<YardRotaApp> with WidgetsBindingObserver {
           isLoading: _isLoginLoading,
           errorMessage: _loginError,
           noticeMessage: _authNotice,
+          preferPasskey: _preferPasskeyLogin,
           onLogin: _handleLogin,
-          onPasskeyLogin: _handlePasskeyLogin,
+          onPasskeyLogin: _passkeysSupported ? _handlePasskeyLogin : null,
           onRegister: () => _showAuthScreen(_AuthScreen.register),
           onForgotPassword: () => _showAuthScreen(_AuthScreen.forgotPassword),
         ),
@@ -521,6 +639,15 @@ class _YardRotaAppState extends State<YardRotaApp> with WidgetsBindingObserver {
         session: _session!,
         onRefresh: _refreshSession,
         onLogout: _handleLogout,
+      );
+    }
+
+    if (_showPasskeyOnboarding) {
+      return PasskeyOnboardingScreen(
+        isBusy: _passkeyOnboardingBusy,
+        errorMessage: _passkeyOnboardingError,
+        onCreatePasskey: _handlePasskeyOnboardingAccept,
+        onSkip: _handlePasskeyOnboardingSkip,
       );
     }
 

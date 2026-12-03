@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yard_rota_flutter/app.dart';
 import 'package:yard_rota_flutter/core/network/models.dart';
 import 'package:yard_rota_flutter/core/theme/app_theme.dart';
@@ -12,6 +13,10 @@ import 'package:yard_rota_flutter/features/auth/presentation/auth_flow_screens.d
 import 'support/mock_api_client.dart';
 
 void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+  });
+
   group('passwordRuleError', () {
     test('accepts a strong password', () {
       expect(passwordRuleError('Yard-Rota1'), isNull);
@@ -31,7 +36,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Forgot password?'), findsOneWidget);
-    expect(find.text('Sign in with passkey'), findsOneWidget);
+    // On non-Android test hosts passkey is not wired from YardRotaApp.
     expect(find.text('Create account'), findsOneWidget);
     expect(find.text('Privacy Policy'), findsOneWidget);
     expect(find.text('Terms of Use'), findsOneWidget);
