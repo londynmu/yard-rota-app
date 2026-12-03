@@ -1,6 +1,6 @@
 # Store release guide
 
-Bundle / application ID on every platform: **`com.yard.rota`** (same ID as the earlier Capacitor build, so the Flutter app ships as an update). Version lives in `pubspec.yaml` (`version: 4.1.0+8`); bump the build number (`+N`) for every upload.
+Bundle / application ID on every platform: **`com.shunters.rota`** (new Play package; replaces the old Capacitor listing). Version lives in `pubspec.yaml`; bump the build number (`+N`) for every upload.
 
 ## 1. One-time setup
 
@@ -10,6 +10,7 @@ Bundle / application ID on every platform: **`com.yard.rota`** (same ID as the e
 2. Auth → URL Configuration → Redirect URLs: add `yardrota://auth-confirmation` and `yardrota://reset-password`.
 3. Make sure `https://shunters.net/privacy-policy.html`, `/terms.html` and `/delete-account.html` are deployed (web app `public/`).
 4. Create the support mailbox used in the app and legal pages (`support@shunters.net`, override with `--dart-define=SUPPORT_EMAIL=...`).
+5. **Passkeys (Android):** follow [`PASSKEYS_ANDROID.md`](PASSKEYS_ANDROID.md) — enable Auth Passkeys with RP ID `shunters.net`, keep Email provider on (PWA), put Play + upload SHA-256 into `public/.well-known/assetlinks.json`.
 
 ### Android signing
 
@@ -23,7 +24,7 @@ cp android/key.properties.example android/key.properties   # fill in passwords +
 Local upload keystore (git-ignored): `~/yard-rota-upload.jks` + `android/key.properties`.
 **Back up both** — losing them blocks Play updates. Never commit them.
 
-If `com.yard.rota` was already uploaded from the Capacitor project, sign with **the same upload key** (or reset it in Play Console → App integrity). Enable Play App Signing.
+Sign with the upload keystore (`~/yard-rota-upload.jks`) and enable Play App Signing. This is a **new** application ID — first upload starts a new Play listing.
 
 Release builds use R8 (`minify` + `shrinkResources`) with `android/app/proguard-rules.pro` (Flutter / Firebase / auth keeps). After changing ProGuard rules, smoke-test a **release** build: login, session restore, FCM init.
 
@@ -52,14 +53,14 @@ Template: `android/app/google-services.json.example`.
 
 1. Google Cloud Console → project `yard-rota` → APIs & Services → Credentials.
 2. Find the Android API key that matches the old `google-services.json` (`AIza…`).
-3. Restrict or delete it; create a new key restricted to Android app `com.yard.rota` + needed APIs.
+3. Restrict or delete it; create a new key restricted to Android app `com.shunters.rota` + needed APIs.
 4. Firebase Console → Project settings → Your apps → Android → download a fresh `google-services.json` into `android/app/`.
 5. Update GitHub Actions secret `GOOGLE_SERVICES_JSON` with the new file contents.
 6. Optional: rewrite git history to purge the old file (`git filter-repo`) — **only with owner approval** (force-push).
 
 ### iOS / macOS signing
 
-Open `ios/Runner.xcworkspace` and `macos/Runner.xcworkspace` in Xcode → Runner target → Signing & Capabilities → select the team. Register `com.yard.rota` in App Store Connect (one app record can hold both iOS and macOS).
+Open `ios/Runner.xcworkspace` and `macos/Runner.xcworkspace` in Xcode → Runner target → Signing & Capabilities → select the team. Register `com.shunters.rota` in App Store Connect (one app record can hold both iOS and macOS).
 
 ### GitHub Actions (signed AAB)
 

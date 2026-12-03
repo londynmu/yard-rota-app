@@ -51,6 +51,63 @@ class MockApiClient implements ApiClient {
   }
 
   @override
+  Future<UserSession> loginWithPasskey() async {
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    return const UserSession(
+      userId: 'shunter-01',
+      displayName: 'Shunter One',
+      email: 'shunter@example.com',
+      role: UserRole.admin,
+    );
+  }
+
+  final List<PasskeyInfo> _passkeys = [];
+
+  @override
+  Future<PasskeyInfo> registerPasskey({String? friendlyName}) async {
+    await Future<void>.delayed(const Duration(milliseconds: 120));
+    final info = PasskeyInfo(
+      id: 'mock-passkey-${_passkeys.length + 1}',
+      friendlyName: friendlyName ?? 'Test passkey',
+      createdAt: DateTime.now().toUtc(),
+    );
+    _passkeys.add(info);
+    return info;
+  }
+
+  @override
+  Future<List<PasskeyInfo>> listPasskeys() async {
+    await Future<void>.delayed(const Duration(milliseconds: 80));
+    return List<PasskeyInfo>.unmodifiable(_passkeys);
+  }
+
+  @override
+  Future<void> deletePasskey({required String passkeyId}) async {
+    await Future<void>.delayed(const Duration(milliseconds: 80));
+    _passkeys.removeWhere((p) => p.id == passkeyId);
+  }
+
+  @override
+  Future<PasskeyInfo> renamePasskey({
+    required String passkeyId,
+    required String friendlyName,
+  }) async {
+    await Future<void>.delayed(const Duration(milliseconds: 80));
+    final index = _passkeys.indexWhere((p) => p.id == passkeyId);
+    if (index < 0) {
+      throw const UnauthorizedException('Passkey not found.');
+    }
+    final updated = PasskeyInfo(
+      id: _passkeys[index].id,
+      friendlyName: friendlyName,
+      createdAt: _passkeys[index].createdAt,
+      lastUsedAt: _passkeys[index].lastUsedAt,
+    );
+    _passkeys[index] = updated;
+    return updated;
+  }
+
+  @override
   Future<RegistrationResult> register({
     required String email,
     required String password,

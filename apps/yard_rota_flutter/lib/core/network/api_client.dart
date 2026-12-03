@@ -9,6 +9,10 @@ abstract class ApiClient {
   Stream<AuthFlowEvent> get authEvents;
   Future<UserSession?> restoreSession();
   Future<UserSession> login({required String email, required String password});
+
+  /// Passwordless sign-in via platform passkey (Android WebAuthn / Credential Manager).
+  Future<UserSession> loginWithPasskey();
+
   Future<RegistrationResult> register({
     required String email,
     required String password,
@@ -16,6 +20,18 @@ abstract class ApiClient {
   Future<void> sendPasswordReset({required String email});
   Future<void> updatePassword({required String password});
   Future<void> signOut();
+
+  /// Registers a passkey for the currently signed-in user.
+  Future<PasskeyInfo> registerPasskey({String? friendlyName});
+
+  Future<List<PasskeyInfo>> listPasskeys();
+
+  Future<void> deletePasskey({required String passkeyId});
+
+  Future<PasskeyInfo> renamePasskey({
+    required String passkeyId,
+    required String friendlyName,
+  });
 
   /// Re-authenticates with [password], permanently deletes the signed-in
   /// user's account and signs out locally.

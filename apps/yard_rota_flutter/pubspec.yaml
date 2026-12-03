@@ -16,8 +16,8 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-# Build number must stay above the last Capacitor upload of com.yard.rota (versionCode 7).
-version: 4.1.0+8
+# New Play applicationId com.shunters.rota — start versionCode from current pubspec build.
+version: 4.2.0+9
 
 environment:
   sdk: ^3.11.5
@@ -40,7 +40,8 @@ dependencies:
   path_provider: ^2.1.5
   path: ^1.9.1
   shared_preferences: ^2.5.3
-  supabase_flutter: ^2.12.4
+  supabase_flutter: ^2.15.0
+  passkeys: ^2.21.0
   fl_chart: ^1.2.0
   image_picker: ^1.2.2
   mobile_scanner: ^7.2.0
@@ -161,7 +162,7 @@ flutter_native_splash:
 msix_config:
   display_name: Yard Rota
   publisher_display_name: Yard Rota
-  identity_name: com.yard.rota
+  identity_name: com.shunters.rota
   msix_version: 4.1.0.0
   logo_path: assets/branding/app_icon.png
   capabilities: internetClient,webcam

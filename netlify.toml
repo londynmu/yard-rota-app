@@ -16,10 +16,24 @@ publish = "dist"
   # Without this omit, Netlify smart secret scanning fails the deploy preview.
   SECRETS_SCAN_OMIT_PATHS = "apps/yard_rota_flutter/android/app/google-services.json"
 
+# Digital Asset Links for Android passkeys — must not fall through to the SPA shell.
+[[redirects]]
+  from = "/.well-known/assetlinks.json"
+  to = "/.well-known/assetlinks.json"
+  status = 200
+  force = false
+
 [[redirects]]
   from = "/*"
   to = "/index.html"
   status = 200
+
+# Android Digital Asset Links (passkeys) — JSON, short cache so fingerprint updates propagate
+[[headers]]
+  for = "/.well-known/assetlinks.json"
+  [headers.values]
+    Content-Type = "application/json"
+    Cache-Control = "public, max-age=300"
 
 # Vite hashed assets - safe to cache forever (hash changes on content change)
 [[headers]]

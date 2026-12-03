@@ -4,12 +4,19 @@ import 'my_rota_models.dart';
 import 'network_policy.dart';
 import '../../features/my_rota/domain/my_rota_week_logic.dart';
 import '../../features/stats/domain/stats_models.dart';
+import 'package:passkeys/authenticator.dart';
+import 'package:passkeys/exceptions.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+// Passkey helpers are @experimental in supabase_flutter / gotrue.
+// ignore_for_file: experimental_member_use
+
 class SupabaseApiClient implements ApiClient {
-  SupabaseApiClient(this._client);
+  SupabaseApiClient(this._client, {PasskeyAuthenticator? passkeyAuthenticator})
+    : _passkeyAuthenticator = passkeyAuthenticator ?? PasskeyAuthenticator();
 
   final SupabaseClient _client;
+  final PasskeyAuthenticator _passkeyAuthenticator;
 
   @override
   Stream<AuthFlowEvent> get authEvents {
@@ -57,6 +64,94 @@ class SupabaseApiClient implements ApiClient {
     }
 
     return _buildUserSession(user);
+  }
+
+  @override
+  Future<UserSession> loginWithPasskey() async {
+    late final AuthResponse response;
+    try {
+      response = await _client.auth.signInWithPasskey(_passkeyAuthenticator);
+    } on PasskeyAuthCancelledException {
+      throw const UnauthorizedException('Passkey sign-in was cancelled.');
+    } on AuthException catch (error) {
+      throw UnauthorizedException(error.message);
+    } catch (error) {
+      throw TransientNetworkException(error.toString());
+    }
+
+    final user = response.user;
+    if (user == null) {
+      throw const UnauthorizedException('No user returned from passkey auth.');
+    }
+
+    return _buildUserSession(user);
+  }
+
+  @override
+  Future<PasskeyInfo> registerPasskey({String? friendlyName}) async {
+    try {
+      final passkey = await _client.auth.registerPasskey(
+        _passkeyAuthenticator,
+        friendlyName: friendlyName,
+      );
+      return _mapPasskey(passkey);
+    } on PasskeyAuthCancelledException {
+      throw const UnauthorizedException('Passkey registration was cancelled.');
+    } on AuthException catch (error) {
+      throw UnauthorizedException(error.message);
+    } catch (error) {
+      throw TransientNetworkException(error.toString());
+    }
+  }
+
+  @override
+  Future<List<PasskeyInfo>> listPasskeys() async {
+    try {
+      final passkeys = await _client.auth.passkey.list();
+      return passkeys.map(_mapPasskey).toList(growable: false);
+    } on AuthException catch (error) {
+      throw UnauthorizedException(error.message);
+    } catch (error) {
+      throw TransientNetworkException(error.toString());
+    }
+  }
+
+  @override
+  Future<void> deletePasskey({required String passkeyId}) async {
+    try {
+      await _client.auth.passkey.delete(passkeyId: passkeyId);
+    } on AuthException catch (error) {
+      throw UnauthorizedException(error.message);
+    } catch (error) {
+      throw TransientNetworkException(error.toString());
+    }
+  }
+
+  @override
+  Future<PasskeyInfo> renamePasskey({
+    required String passkeyId,
+    required String friendlyName,
+  }) async {
+    try {
+      final passkey = await _client.auth.passkey.update(
+        passkeyId: passkeyId,
+        friendlyName: friendlyName,
+      );
+      return _mapPasskey(passkey);
+    } on AuthException catch (error) {
+      throw UnauthorizedException(error.message);
+    } catch (error) {
+      throw TransientNetworkException(error.toString());
+    }
+  }
+
+  PasskeyInfo _mapPasskey(Passkey passkey) {
+    return PasskeyInfo(
+      id: passkey.id,
+      friendlyName: passkey.friendlyName,
+      createdAt: passkey.createdAt,
+      lastUsedAt: passkey.lastUsedAt,
+    );
   }
 
   @override
@@ -221,7 +316,7 @@ class SupabaseApiClient implements ApiClient {
           whatsappOptIn: request.whatsappOptIn,
         );
       }
-      return getProfile();
+      return await getProfile();
     } on PostgrestException catch (error) {
       throw TransientNetworkException(error.message);
     } catch (error) {

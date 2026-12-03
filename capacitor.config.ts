@@ -4,7 +4,7 @@ import { CapacitorConfig } from '@capacitor/cli';
 // Native Capacitor android/ios trees live under archive/capacitor-native/.
 // Keep @capacitor/* npm packages — web still uses camera / status-bar / core.
 const config: CapacitorConfig = {
-	appId: 'com.yard.rota',
+	appId: 'com.shunters.rota',
 	appName: 'Yard Rota',
 	webDir: 'dist',
 	server: {

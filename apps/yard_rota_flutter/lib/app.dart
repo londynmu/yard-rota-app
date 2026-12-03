@@ -241,36 +241,9 @@ class _YardRotaAppState extends State<YardRotaApp> with WidgetsBindingObserver {
           requestTimeout: NetworkPolicy.authRequestTimeout,
         ),
       );
-      if (!mounted) {
-        return;
-      }
-      setState(() {
-        _session = session;
-      });
-      await _pushMessaging.syncTokenForCurrentUser();
-      await _availabilityRepository.flushOutbox();
-      loginStopwatch.stop();
-      _recordMetric('auth.login_to_home', loginStopwatch.elapsed);
+      await _completeLogin(session, loginStopwatch);
     } catch (error) {
-      if (!mounted) {
-        return;
-      }
-      setState(() {
-        if (error is UnauthorizedException) {
-          final detail = error.message.trim();
-          _loginError = detail.isEmpty
-              ? 'Sign in failed. Please check your email and password.'
-              : detail;
-        } else if (error is TimeoutException) {
-          _loginError =
-              'Request timed out. Check your connection and try again.';
-        } else if (error is TransientNetworkException) {
-          _loginError =
-              'Could not reach the server. Check your connection and try again.';
-        } else {
-          _loginError = 'Something went wrong. Please try again.';
-        }
-      });
+      _setLoginError(error, passwordFallback: true);
     } finally {
       if (mounted) {
         setState(() {
@@ -278,6 +251,75 @@ class _YardRotaAppState extends State<YardRotaApp> with WidgetsBindingObserver {
         });
       }
     }
+  }
+
+  Future<void> _handlePasskeyLogin() async {
+    setState(() {
+      _isLoginLoading = true;
+      _loginError = null;
+      _authNotice = null;
+    });
+
+    final loginStopwatch = Stopwatch()..start();
+    try {
+      final session = await PerfMetrics.track(
+        'auth.login_passkey',
+        () => RetryExecutor.run(
+          task: _apiClient.loginWithPasskey,
+          retryUnauthorized: false,
+          requestTimeout: NetworkPolicy.authRequestTimeout,
+        ),
+      );
+      await _completeLogin(session, loginStopwatch);
+    } catch (error) {
+      _setLoginError(error, passwordFallback: false);
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoginLoading = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _completeLogin(
+    UserSession session,
+    Stopwatch loginStopwatch,
+  ) async {
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _session = session;
+    });
+    await _pushMessaging.syncTokenForCurrentUser();
+    await _availabilityRepository.flushOutbox();
+    loginStopwatch.stop();
+    _recordMetric('auth.login_to_home', loginStopwatch.elapsed);
+  }
+
+  void _setLoginError(Object error, {required bool passwordFallback}) {
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      if (error is UnauthorizedException) {
+        final detail = error.message.trim();
+        _loginError = detail.isEmpty
+            ? (passwordFallback
+                  ? 'Sign in failed. Please check your email and password.'
+                  : 'Passkey sign-in failed. Try again or use your password.')
+            : detail;
+      } else if (error is TimeoutException) {
+        _loginError =
+            'Request timed out. Check your connection and try again.';
+      } else if (error is TransientNetworkException) {
+        _loginError =
+            'Could not reach the server. Check your connection and try again.';
+      } else {
+        _loginError = 'Something went wrong. Please try again.';
+      }
+    });
   }
 
   Future<void> _handleLogout() async {
@@ -454,6 +496,7 @@ class _YardRotaAppState extends State<YardRotaApp> with WidgetsBindingObserver {
           errorMessage: _loginError,
           noticeMessage: _authNotice,
           onLogin: _handleLogin,
+          onPasskeyLogin: _handlePasskeyLogin,
           onRegister: () => _showAuthScreen(_AuthScreen.register),
           onForgotPassword: () => _showAuthScreen(_AuthScreen.forgotPassword),
         ),

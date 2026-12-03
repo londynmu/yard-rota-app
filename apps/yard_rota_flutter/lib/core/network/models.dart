@@ -107,6 +107,27 @@ class RegistrationResult {
   final bool requiresEmailConfirmation;
 }
 
+/// App-layer passkey credential (maps from Supabase Auth Passkey).
+class PasskeyInfo {
+  const PasskeyInfo({
+    required this.id,
+    this.friendlyName,
+    required this.createdAt,
+    this.lastUsedAt,
+  });
+
+  final String id;
+  final String? friendlyName;
+  final DateTime createdAt;
+  final DateTime? lastUsedAt;
+
+  String get displayName {
+    final name = friendlyName?.trim();
+    if (name != null && name.isNotEmpty) return name;
+    return 'Passkey';
+  }
+}
+
 class UserProfile {
   const UserProfile({
     required this.userId,
