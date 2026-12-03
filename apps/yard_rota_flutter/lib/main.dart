@@ -52,7 +52,7 @@ Future<void> _bootstrap() async {
 
   await Supabase.initialize(
     url: SupabaseConfig.url,
-    anonKey: SupabaseConfig.anonKey,
+    publishableKey: SupabaseConfig.anonKey,
   );
 
   final pushMessaging = PushMessagingService();
