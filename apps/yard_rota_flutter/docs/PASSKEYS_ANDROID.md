@@ -11,11 +11,11 @@ True passkey sign-in (Supabase Auth WebAuthn). **PWA stays on email + password.*
    - **Relying Party Origins** (comma-separated, **required** for Android):
 
 ```text
-https://shunters.net,android:apk-key-hash:4A7Ihdyww--VREX1hjT9HC50cudHYFSgfGF5Vmt-W2o
+https://shunters.net,android:apk-key-hash:4A7Ihdyww--VREX1hjT9HC50cudHYFSgfGF5Vmt-W2o,android:apk-key-hash:AGqSLCC0I7GUgMFxISx3utiavNYFoErdKn7GcyHSQlo
 ```
 
-     After the first Play upload, append a second `android:apk-key-hash:…` derived from the
-     **Play App Signing** certificate (App integrity in Play Console).
+     Both hashes are required: upload key (local / AAB upload) **and** Play App Signing
+     (what testers install from Play).
 3. **Authentication → Providers:** leave **Email** enabled (required for PWA and password backup).
 4. Do not change existing redirect URLs.
 5. Smoke-test: open `https://shunters.net` and sign in with email + password.
@@ -28,22 +28,25 @@ Android package / applicationId: **`com.shunters.rota`** (must match Play Consol
 
 Hosted at `https://shunters.net/.well-known/assetlinks.json` (must be JSON, not the SPA).
 
-**Upload keystore** (local sideload + AAB upload key — already in `assetlinks.json`):
+**Upload keystore** (local sideload + AAB upload key):
 
 `E0:0E:C8:85:DC:B0:C3:EF:95:44:45:F5:86:34:FD:1C:2E:74:72:E7:47:60:54:A0:7C:61:79:56:6B:7E:5B:6A`
 
-Matching Supabase origin:
+→ `android:apk-key-hash:4A7Ihdyww--VREX1hjT9HC50cudHYFSgfGF5Vmt-W2o`
 
-`android:apk-key-hash:4A7Ihdyww--VREX1hjT9HC50cudHYFSgfGF5Vmt-W2o`
+**Play App Signing** (internal / closed / production installs from Play):
+
+`00:6A:92:2C:20:B4:23:B1:94:80:C1:71:21:2C:77:BA:D8:9A:BC:D6:05:A0:4A:DD:2A:7E:C6:73:21:D2:42:5A`
+
+→ `android:apk-key-hash:AGqSLCC0I7GUgMFxISx3utiavNYFoErdKn7GcyHSQlo`
 
 Relations in `assetlinks.json` (both required for passkeys / Google Password Manager):
 
 - `delegate_permission/common.handle_all_urls`
 - `delegate_permission/common.get_login_creds`
 
-**Still required after first Play upload:** copy **App signing key certificate SHA-256** from
-Google Play Console → App integrity, append it to `sha256_cert_fingerprints`, compute a second
-`android:apk-key-hash`, add that to Supabase Origins, redeploy Netlify.
+Play Console path (UI changes often): **Chronione przez Google Play → Ochrona w Sklepie Play →
+Zarządzaj podpisywaniem… → Klucz klasyczny → SHA-256**.
 
 Optional local debug fingerprint (only for `flutter run` debug builds):
 
