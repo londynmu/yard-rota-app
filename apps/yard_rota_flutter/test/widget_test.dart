@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yard_rota_flutter/app.dart';
+import 'package:yard_rota_flutter/core/auth/passkey_device_prefs.dart';
 import 'package:yard_rota_flutter/core/ui/app_toast.dart';
 import 'package:yard_rota_flutter/core/network/models.dart';
 import 'package:yard_rota_flutter/core/network/my_rota_models.dart';
@@ -16,7 +17,11 @@ import 'support/mock_api_client.dart';
 
 void main() {
   setUpAll(() {
-    SharedPreferences.setMockInitialValues(<String, Object>{});
+    // Flutter tests report TargetPlatform.android even on desktop hosts, so
+    // mark passkey onboarding as already seen to reach the main shell.
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      kPasskeyOnboardingSeenKey: true,
+    });
   });
 
   testWidgets('shows login screen when no session is restored', (tester) async {
