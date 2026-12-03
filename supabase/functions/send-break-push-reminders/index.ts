@@ -1,4 +1,4 @@
-// Cron / admin: FCM break reminders (T-10 and at start) in Europe/London.
+// Cron / admin: FCM break reminders (T-10 and T-5 before end) in Europe/London.
 // Gate: requireAdminOrCron. Secret: FIREBASE_SERVICE_ACCOUNT (full JSON).
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
@@ -9,18 +9,26 @@ import {
   sendFcmMessage,
 } from "../_shared/fcm.ts";
 import { recordPushInboxRow } from "../_shared/pushInbox.ts";
+import { dedupePushTargetsByIdempotencyKey } from "../_shared/pushTargetDedupe.ts";
 
 const MAX_SENDS_PER_RUN = 50;
 
 type TargetRow = {
   break_id: string;
   user_id: string;
-  kind: "t10" | "start";
+  kind: "t10" | "t5_end" | "start";
   wall_start: string;
   start_hm: string;
   idempotency_key: string;
   fcm_token: string;
 };
+
+function breakBody(kind: string, hm: string): string {
+  if (kind === "t5_end") {
+    return `Your break ends in 5 minutes (${hm})`;
+  }
+  return `Your break starts in 10 minutes (${hm})`;
+}
 
 serve(async (req) => {
   if (req.method === "OPTIONS") {
@@ -66,90 +74,88 @@ serve(async (req) => {
     });
   }
 
-  const targets = ((data || []) as TargetRow[]).slice(0, MAX_SENDS_PER_RUN);
+  const targets = dedupePushTargetsByIdempotencyKey(
+    (data || []) as TargetRow[],
+  ).slice(0, MAX_SENDS_PER_RUN);
   let sent = 0;
   let failed = 0;
   let pruned = 0;
 
   for (const row of targets) {
     const title = "Yard Rota";
-    const body =
-      row.kind === "t10"
-        ? `Your break starts in 10 minutes (${row.start_hm})`
-        : `Your break starts now (${row.start_hm})`;
+    const body = breakBody(row.kind, row.start_hm);
+    let delivered = false;
+    let lastError = "";
 
-    try {
-      const result = await sendFcmMessage({
-        sa,
-        token: row.fcm_token,
-        title,
-        body,
-        data: {
-          type: "break_reminder",
-          kind: row.kind,
-          break_id: row.break_id,
-          start_hm: row.start_hm,
-        },
-      });
-
-      if (result.ok) {
-        sent += 1;
-        await recordPushInboxRow(admin, {
-          type: "break_reminder",
-          recipientId: row.user_id,
+    for (const token of row.fcm_tokens) {
+      try {
+        const result = await sendFcmMessage({
+          sa,
+          token,
           title,
-          message: body,
-          metadata: {
-            idempotency_key: row.idempotency_key,
+          body,
+          data: {
+            type: "break_reminder",
             kind: row.kind,
             break_id: row.break_id,
             start_hm: row.start_hm,
           },
         });
-        await admin.from("break_push_sends").upsert(
-          {
-            user_id: row.user_id,
-            break_id: row.break_id,
-            kind: row.kind,
-            status: "sent",
-            idempotency_key: row.idempotency_key,
-          },
-          { onConflict: "idempotency_key" },
-        );
-        continue;
-      }
 
-      failed += 1;
-      if (result.unregistered) {
-        await admin.from("device_tokens").delete().eq("token", row.fcm_token);
-        pruned += 1;
+        if (result.ok) {
+          delivered = true;
+          break;
+        }
+
+        lastError = result.error;
+        if (result.unregistered) {
+          await admin.from("device_tokens").delete().eq("token", token);
+          pruned += 1;
+        }
+      } catch (err) {
+        lastError = err instanceof Error ? err.message : String(err);
       }
-      await admin.from("break_push_sends").upsert(
-        {
-          user_id: row.user_id,
-          break_id: row.break_id,
-          kind: row.kind,
-          status: "failed",
-          idempotency_key: row.idempotency_key,
-          error_message: result.error.slice(0, 500),
-        },
-        { onConflict: "idempotency_key" },
-      );
-    } catch (err) {
-      failed += 1;
-      const message = err instanceof Error ? err.message : String(err);
-      await admin.from("break_push_sends").upsert(
-        {
-          user_id: row.user_id,
-          break_id: row.break_id,
-          kind: row.kind,
-          status: "failed",
-          idempotency_key: row.idempotency_key,
-          error_message: message.slice(0, 500),
-        },
-        { onConflict: "idempotency_key" },
-      );
     }
+
+    if (delivered) {
+      sent += 1;
+      await recordPushInboxRow(admin, {
+        type: "break_reminder",
+        recipientId: row.user_id,
+        title,
+        message: body,
+        metadata: {
+          idempotency_key: row.idempotency_key,
+          kind: row.kind,
+          break_id: row.break_id,
+          start_hm: row.start_hm,
+        },
+      });
+      await admin.from("break_push_sends").upsert(
+        {
+          user_id: row.user_id,
+          break_id: row.break_id,
+          kind: row.kind,
+          status: "sent",
+          idempotency_key: row.idempotency_key,
+        },
+        { onConflict: "idempotency_key" },
+      );
+      continue;
+    }
+
+    failed += 1;
+    await admin.from("break_push_sends").upsert(
+      {
+        user_id: row.user_id,
+        break_id: row.break_id,
+        kind: row.kind,
+        status: "failed",
+        idempotency_key: row.idempotency_key,
+        error_message: lastError.slice(0, 500),
+      },
+      { onConflict: "idempotency_key" },
+    );
   }
 
   return new Response(

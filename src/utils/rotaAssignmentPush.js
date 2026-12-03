@@ -5,19 +5,20 @@
 export const ROTA_ASSIGNMENT_PUSH_TYPE = 'rota_assignment_digest';
 
 /**
+ * Friday Sat→Fri week digest copy (own shifts only).
  * @param {number} count
  * @returns {string}
  */
 export function formatRotaAssignmentDigestBody(count) {
   const n = Math.max(0, Number(count) || 0);
   if (n <= 1) {
-    return "You've been added to a shift. Open My Rota to check.";
+    return 'Your rota for next week is ready. Open My Rota to check.';
   }
-  return `You've been added to ${n} shifts. Open My Rota to check.`;
+  return `Your rota for next week is ready (${n} shifts). Open My Rota to check.`;
 }
 
 /**
- * Group due ledger rows by user; one FCM token + slot list per person.
+ * Group due ledger rows by user; slot list + ordered unique FCM tokens.
  * @param {Array<{
  *   user_id: string,
  *   scheduled_rota_id: string,
@@ -27,6 +28,7 @@ export function formatRotaAssignmentDigestBody(count) {
  * @returns {Array<{
  *   user_id: string,
  *   fcm_token: string,
+ *   fcm_tokens: string[],
  *   scheduled_rota_ids: string[],
  *   idempotency_keys: string[],
  *   count: number,
@@ -44,12 +46,17 @@ export function groupRotaAssignmentPushTargets(rows) {
     if (!bucket) {
       bucket = {
         user_id: userId,
-        fcm_token: token,
+        fcm_tokens: [],
         scheduled_rota_ids: [],
         idempotency_keys: [],
         seenRota: new Set(),
+        seenToken: new Set(),
       };
       byUser.set(userId, bucket);
+    }
+    if (!bucket.seenToken.has(token)) {
+      bucket.seenToken.add(token);
+      bucket.fcm_tokens.push(token);
     }
     if (bucket.seenRota.has(rotaId)) continue;
     bucket.seenRota.add(rotaId);
@@ -58,7 +65,8 @@ export function groupRotaAssignmentPushTargets(rows) {
   }
   return [...byUser.values()].map((bucket) => ({
     user_id: bucket.user_id,
-    fcm_token: bucket.fcm_token,
+    fcm_token: bucket.fcm_tokens[0] || '',
+    fcm_tokens: bucket.fcm_tokens,
     scheduled_rota_ids: bucket.scheduled_rota_ids,
     idempotency_keys: bucket.idempotency_keys,
     count: bucket.scheduled_rota_ids.length,

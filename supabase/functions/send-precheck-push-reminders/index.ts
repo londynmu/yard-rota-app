@@ -9,6 +9,7 @@ import {
   sendFcmMessage,
 } from "../_shared/fcm.ts";
 import { recordPushInboxRow } from "../_shared/pushInbox.ts";
+import { dedupePushTargetsByIdempotencyKey } from "../_shared/pushTargetDedupe.ts";
 
 const MAX_SENDS_PER_RUN = 50;
 
@@ -65,7 +66,9 @@ serve(async (req) => {
     });
   }
 
-  const targets = ((data || []) as TargetRow[]).slice(0, MAX_SENDS_PER_RUN);
+  const targets = dedupePushTargetsByIdempotencyKey(
+    (data || []) as TargetRow[],
+  ).slice(0, MAX_SENDS_PER_RUN);
   let sent = 0;
   let failed = 0;
   let pruned = 0;
@@ -73,72 +76,72 @@ serve(async (req) => {
   for (const row of targets) {
     const title = "Yard Rota";
     const body = "Please complete your pre-shift check.";
+    let delivered = false;
+    let lastError = "";
 
-    try {
-      const result = await sendFcmMessage({
-        sa,
-        token: row.fcm_token,
-        title,
-        body,
-        data: {
-          type: "precheck_reminder",
-          rota_id: row.rota_id,
-        },
-      });
-
-      if (result.ok) {
-        sent += 1;
-        await recordPushInboxRow(admin, {
-          type: "precheck_reminder",
-          recipientId: row.user_id,
+    for (const token of row.fcm_tokens) {
+      try {
+        const result = await sendFcmMessage({
+          sa,
+          token,
           title,
-          message: body,
-          metadata: {
-            idempotency_key: row.idempotency_key,
+          body,
+          data: {
+            type: "precheck_reminder",
             rota_id: row.rota_id,
           },
         });
-        await admin.from("precheck_push_sends").upsert(
-          {
-            user_id: row.user_id,
-            rota_id: row.rota_id,
-            status: "sent",
-            idempotency_key: row.idempotency_key,
-          },
-          { onConflict: "idempotency_key" },
-        );
-        continue;
-      }
 
-      failed += 1;
-      if (result.unregistered) {
-        await admin.from("device_tokens").delete().eq("token", row.fcm_token);
-        pruned += 1;
+        if (result.ok) {
+          delivered = true;
+          break;
+        }
+
+        lastError = result.error;
+        if (result.unregistered) {
+          await admin.from("device_tokens").delete().eq("token", token);
+          pruned += 1;
+        }
+      } catch (err) {
+        lastError = err instanceof Error ? err.message : String(err);
       }
-      await admin.from("precheck_push_sends").upsert(
-        {
-          user_id: row.user_id,
-          rota_id: row.rota_id,
-          status: "failed",
-          idempotency_key: row.idempotency_key,
-          error_message: result.error.slice(0, 500),
-        },
-        { onConflict: "idempotency_key" },
-      );
-    } catch (err) {
-      failed += 1;
-      const message = err instanceof Error ? err.message : String(err);
-      await admin.from("precheck_push_sends").upsert(
-        {
-          user_id: row.user_id,
-          rota_id: row.rota_id,
-          status: "failed",
-          idempotency_key: row.idempotency_key,
-          error_message: message.slice(0, 500),
-        },
-        { onConflict: "idempotency_key" },
-      );
     }
+
+    if (delivered) {
+      sent += 1;
+      await recordPushInboxRow(admin, {
+        type: "precheck_reminder",
+        recipientId: row.user_id,
+        title,
+        message: body,
+        metadata: {
+          idempotency_key: row.idempotency_key,
+          rota_id: row.rota_id,
+        },
+      });
+      await admin.from("precheck_push_sends").upsert(
+        {
+          user_id: row.user_id,
+          rota_id: row.rota_id,
+          status: "sent",
+          idempotency_key: row.idempotency_key,
+        },
+        { onConflict: "idempotency_key" },
+      );
+      continue;
+    }
+
+    failed += 1;
+    await admin.from("precheck_push_sends").upsert(
+      {
+        user_id: row.user_id,
+        rota_id: row.rota_id,
+        status: "failed",
+        idempotency_key: row.idempotency_key,
+        error_message: lastError.slice(0, 500),
+      },
+      { onConflict: "idempotency_key" },
+    );
   }
 
   return new Response(

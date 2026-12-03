@@ -3,14 +3,14 @@
 Run after:
 
 1. Michal adds Edge secret `FIREBASE_SERVICE_ACCOUNT` (full JSON).
-2. Owner approves and applies migrations:
-   - `20261123120000_device_tokens_break_push.sql`
-   - `20261123121000_precheck_push_sends.sql`
-3. Edge Functions deployed: `send-break-push-reminders`, `send-precheck-push-reminders`, `send-rota-assignment-push` (each bundles `_shared/pushInbox.ts`).
+2. Owner approves and applies migration:
+   - `20261204010000_push_break_t5_rota_friday_week.sql`
+     (plus earlier device_tokens / precheck_push migrations if not already live)
+3. Edge Functions deployed: `send-break-push-reminders`, `send-precheck-push-reminders`, `send-rota-assignment-push`.
 
 ## Device
 
-1. Install release (or debug with matching Firebase Android app package).
+1. Install release **4.3.0+** (channel `yard_rota_alerts` with system sound).
 2. Sign in, allow notifications, enable **Push notifications** in Profile.
 3. Confirm a row in `device_tokens` for your user.
 
@@ -24,15 +24,21 @@ curl -sS -X POST \
   -d '{}'
 ```
 
-Insert a test `scheduled_breaks` row whose London wall start is ~10 minutes ahead, invoke again, expect:
+### Break T-10
 
-1. One T-10 FCM on the device.
+Insert a test `scheduled_breaks` row whose London wall start is ~10 minutes ahead (`break_duration_minutes` set, `break_type` valid e.g. `break1`), invoke again, expect:
+
+1. **One** T-10 FCM on the device (even if multiple `device_tokens`).
 2. A `break_push_sends` row (`kind = t10`, `status = sent`).
-3. A matching `notifications` inbox row: `type = 'break_reminder'`, `recipient_id` = that user, `title` / `message` same as the push, `is_read = false`, metadata includes `idempotency_key`.
+3. **One** matching `notifications` inbox row: `type = 'break_reminder'`, message like `Your break starts in 10 minutes (HH:MM)`.
 
-Repeat near start for `kind = start` (same inbox checks).
+### Break T-5 end
 
-For rota assignment digest:
+Insert (or reuse) a break whose **end** (`start + duration`) is ~5 minutes ahead, invoke again, expect `kind = t5_end` and message `Your break ends in 5 minutes (HH:MM)`.
+
+### Rota Friday week digest
+
+Targets are **own** `scheduled_rota` rows in the upcoming **Sat→Fri** week (same window as WhatsApp Friday send).
 
 ```bash
 curl -sS -X POST \
@@ -42,12 +48,28 @@ curl -sS -X POST \
   -d '{}'
 ```
 
-Expect one FCM digest, `rota_assignment_push_sends` rows, and **one** `notifications` row (`type = 'rota_assignment_digest'`) per user.
+Expect one FCM per user with due slots, `rota_assignment_push_sends` rows, and **one** `notifications` row (`type = 'rota_assignment_digest'`) with body like `Your rota for next week is ready…` and shift lines only for that user.
 
-For pre-check nudge: invoke `send-precheck-push-reminders` the same way; expect `notifications.type = 'precheck_reminder'`.
+### Pre-check nudge
+
+Eligible from **1 hour after** Europe/London shift start if no pre-shift check:
+
+```bash
+curl -sS -X POST \
+  'https://jkjvtvwedjiupxoibpld.supabase.co/functions/v1/send-precheck-push-reminders' \
+  -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" \
+  -H 'Content-Type: application/json' \
+  -d '{}'
+```
+
+Expect `notifications.type = 'precheck_reminder'`.
 
 **Idempotency:** a second invoke with no new due targets should return `candidates: 0` and must **not** insert extra `notifications` rows.
 
 ## Cron
 
-Uncomment / activate the `break-push-reminders` and `precheck-push-reminders` jobs in the migrations **only after** a successful manual invoke. Keep `active := false` until then.
+Activate only after successful manual invoke + owner approval:
+
+- `break-push-reminders` (~every 10 minutes)
+- `precheck-push-reminders` (~every 10 minutes)
+- `rota-assignment-push-digest` — Friday **18:00** Europe/London only (`active := false` until then)
