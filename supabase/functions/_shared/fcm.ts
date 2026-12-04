@@ -134,7 +134,9 @@ export async function sendFcmMessage(params: {
         android: {
           priority: "HIGH",
           notification: {
-            channelId: "yard_rota_breaks",
+            channelId: "yard_rota_alerts",
+            sound: "default",
+            defaultSound: true,
           },
         },
       },

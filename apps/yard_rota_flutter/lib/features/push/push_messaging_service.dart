@@ -7,9 +7,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-/// Android notification channel used for foreground FCM display.
-const String kPushChannelId = 'yard_rota_breaks';
-const String kPushChannelName = 'Break reminders';
+/// Android notification channel used for FCM + foreground local display.
+/// New ID so devices pick up system default sound (channel settings are immutable).
+const String kPushChannelId = 'yard_rota_alerts';
+const String kPushChannelName = 'Yard Rota alerts';
 
 /// FCM / local-notification `data.type` for break reminders.
 const String kPushTypeBreakReminder = 'break_reminder';
@@ -110,8 +111,9 @@ class PushMessagingService {
           const AndroidNotificationChannel(
             kPushChannelId,
             kPushChannelName,
-            description: 'Reminders when your break is due',
+            description: 'Break, pre-check and rota reminders',
             importance: Importance.high,
+            playSound: true,
           ),
         );
 
@@ -296,9 +298,10 @@ class PushMessagingService {
         android: AndroidNotificationDetails(
           kPushChannelId,
           kPushChannelName,
-          channelDescription: 'Reminders when your break is due',
+          channelDescription: 'Break, pre-check and rota reminders',
           importance: Importance.high,
           priority: Priority.high,
+          playSound: true,
         ),
       ),
       payload: jsonEncode(data),

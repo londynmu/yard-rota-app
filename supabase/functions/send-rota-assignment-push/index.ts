@@ -1,4 +1,4 @@
-// Cron / admin: FCM digest when shunters are added to rota slots.
+// Cron / admin: Friday 18:00 Europe/London FCM digest for own Sat→Fri shifts.
 // Gate: requireAdminOrCron. Secret: FIREBASE_SERVICE_ACCOUNT (full JSON).
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
@@ -75,90 +75,87 @@ serve(async (req) => {
   for (const group of groups) {
     const title = "Rota update";
     const body = formatRotaAssignmentDigestBody(group.count);
+    let delivered = false;
+    let lastError = "";
 
-    try {
-      const result = await sendFcmMessage({
-        sa,
-        token: group.fcm_token,
-        title,
-        body,
-        data: {
-          type: ROTA_ASSIGNMENT_PUSH_TYPE,
-          count: String(group.count),
-        },
-      });
-
-      if (result.ok) {
-        sent += 1;
-        const { data: slotRows } = await admin
-          .from("scheduled_rota")
-          .select("id,date,location,shift_type,start_time,end_time")
-          .in("id", group.scheduled_rota_ids);
-        const shifts = mapRotaShiftDetails(
-          (slotRows || []) as Array<Record<string, unknown>>,
-        );
-        await recordPushInboxRow(admin, {
-          type: ROTA_ASSIGNMENT_PUSH_TYPE,
-          recipientId: group.user_id,
+    for (const token of group.fcm_tokens) {
+      try {
+        const result = await sendFcmMessage({
+          sa,
+          token,
           title,
-          message: body,
-          metadata: {
-            idempotency_keys: group.idempotency_keys,
-            scheduled_rota_ids: group.scheduled_rota_ids,
-            count: group.count,
-            // Snapshot for inbox list (survives if rota rows change later).
-            shifts,
+          body,
+          data: {
+            type: ROTA_ASSIGNMENT_PUSH_TYPE,
+            count: String(group.count),
           },
         });
-        for (let i = 0; i < group.scheduled_rota_ids.length; i += 1) {
-          const scheduledRotaId = group.scheduled_rota_ids[i];
-          const idempotencyKey = group.idempotency_keys[i];
-          await admin.from("rota_assignment_push_sends").upsert(
-            {
-              user_id: group.user_id,
-              scheduled_rota_id: scheduledRotaId,
-              status: "sent",
-              idempotency_key: idempotencyKey,
-            },
-            { onConflict: "idempotency_key" },
-          );
-          slotsMarked += 1;
-        }
-        continue;
-      }
 
-      failed += 1;
-      if (result.unregistered) {
-        await admin.from("device_tokens").delete().eq("token", group.fcm_token);
-        pruned += 1;
+        if (result.ok) {
+          delivered = true;
+          break;
+        }
+
+        lastError = result.error;
+        if (result.unregistered) {
+          await admin.from("device_tokens").delete().eq("token", token);
+          pruned += 1;
+        }
+      } catch (err) {
+        lastError = err instanceof Error ? err.message : String(err);
       }
+    }
+
+    if (delivered) {
+      sent += 1;
+      const { data: slotRows } = await admin
+        .from("scheduled_rota")
+        .select("id,date,location,shift_type,start_time,end_time")
+        .in("id", group.scheduled_rota_ids);
+      const shifts = mapRotaShiftDetails(
+        (slotRows || []) as Array<Record<string, unknown>>,
+      );
+      await recordPushInboxRow(admin, {
+        type: ROTA_ASSIGNMENT_PUSH_TYPE,
+        recipientId: group.user_id,
+        title,
+        message: body,
+        metadata: {
+          idempotency_keys: group.idempotency_keys,
+          scheduled_rota_ids: group.scheduled_rota_ids,
+          count: group.count,
+          shifts,
+        },
+      });
       for (let i = 0; i < group.scheduled_rota_ids.length; i += 1) {
+        const scheduledRotaId = group.scheduled_rota_ids[i];
+        const idempotencyKey = group.idempotency_keys[i];
         await admin.from("rota_assignment_push_sends").upsert(
           {
             user_id: group.user_id,
-            scheduled_rota_id: group.scheduled_rota_ids[i],
-            status: "failed",
-            idempotency_key: group.idempotency_keys[i],
-            error_message: result.error.slice(0, 500),
+            scheduled_rota_id: scheduledRotaId,
+            status: "sent",
+            idempotency_key: idempotencyKey,
           },
           { onConflict: "idempotency_key" },
         );
+        slotsMarked += 1;
       }
-    } catch (err) {
-      failed += 1;
-      const message = err instanceof Error ? err.message : String(err);
-      for (let i = 0; i < group.scheduled_rota_ids.length; i += 1) {
-        await admin.from("rota_assignment_push_sends").upsert(
-          {
-            user_id: group.user_id,
-            scheduled_rota_id: group.scheduled_rota_ids[i],
-            status: "failed",
-            idempotency_key: group.idempotency_keys[i],
-            error_message: message.slice(0, 500),
-          },
-          { onConflict: "idempotency_key" },
-        );
-      }
+      continue;
+    }
+
+    failed += 1;
+    for (let i = 0; i < group.scheduled_rota_ids.length; i += 1) {
+      await admin.from("rota_assignment_push_sends").upsert(
+        {
+          user_id: group.user_id,
+          scheduled_rota_id: group.scheduled_rota_ids[i],
+          status: "failed",
+          idempotency_key: group.idempotency_keys[i],
+          error_message: lastError.slice(0, 500),
+        },
+        { onConflict: "idempotency_key" },
+      );
     }
   }
 

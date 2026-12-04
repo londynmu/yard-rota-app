@@ -12,15 +12,15 @@ describe('rotaAssignmentPush', () => {
     expect(ROTA_ASSIGNMENT_PUSH_TYPE).toBe('rota_assignment_digest');
   });
 
-  it('formats singular and plural digest bodies', () => {
+  it('formats singular and plural Friday week digest bodies', () => {
     expect(formatRotaAssignmentDigestBody(1)).toBe(
-      "You've been added to a shift. Open My Rota to check.",
+      'Your rota for next week is ready. Open My Rota to check.',
     );
     expect(formatRotaAssignmentDigestBody(0)).toBe(
-      "You've been added to a shift. Open My Rota to check.",
+      'Your rota for next week is ready. Open My Rota to check.',
     );
     expect(formatRotaAssignmentDigestBody(3)).toBe(
-      "You've been added to 3 shifts. Open My Rota to check.",
+      'Your rota for next week is ready (3 shifts). Open My Rota to check.',
     );
   });
 
@@ -56,8 +56,10 @@ describe('rotaAssignmentPush', () => {
     expect(u1.count).toBe(2);
     expect(u1.scheduled_rota_ids).toEqual(['r1', 'r2']);
     expect(u1.fcm_token).toBe('tok-a');
+    expect(u1.fcm_tokens).toEqual(['tok-a', 'tok-b']);
     const u2 = groups.find((g) => g.user_id === 'u2');
     expect(u2.count).toBe(1);
+    expect(u2.fcm_tokens).toEqual(['tok-c']);
   });
 
   it('formats shift detail labels for the inbox list', () => {

@@ -44,7 +44,7 @@ describe('buildPushInboxInsert', () => {
       type: 'rota_assignment_digest',
       recipientId: 'user-2',
       title: 'Rota update',
-      message: "You've been added to a shift. Open My Rota to check.",
+      message: 'Your rota for next week is ready. Open My Rota to check.',
     });
     expect(row.metadata).toEqual({});
     expect(row.is_read).toBe(false);
@@ -84,7 +84,7 @@ describe('recordPushInboxRow (mock client)', () => {
       type: 'break_reminder',
       recipientId: 'user-4',
       title: 'Yard Rota',
-      message: 'Your break starts now (10:00)',
+      message: 'Your break ends in 5 minutes (10:30)',
     });
 
     expect(result).toEqual({ ok: false, error: 'boom' });
