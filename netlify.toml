@@ -23,6 +23,13 @@ publish = "dist"
   status = 200
   force = false
 
+# Apple App Site Association for iOS passkeys — must not fall through to the SPA shell.
+[[redirects]]
+  from = "/.well-known/apple-app-site-association"
+  to = "/.well-known/apple-app-site-association"
+  status = 200
+  force = false
+
 [[redirects]]
   from = "/*"
   to = "/index.html"
@@ -31,6 +38,13 @@ publish = "dist"
 # Android Digital Asset Links (passkeys) — JSON, short cache so fingerprint updates propagate
 [[headers]]
   for = "/.well-known/assetlinks.json"
+  [headers.values]
+    Content-Type = "application/json"
+    Cache-Control = "public, max-age=300"
+
+# Apple App Site Association (passkeys) — JSON, short cache so Team ID updates propagate
+[[headers]]
+  for = "/.well-known/apple-app-site-association"
   [headers.values]
     Content-Type = "application/json"
     Cache-Control = "public, max-age=300"

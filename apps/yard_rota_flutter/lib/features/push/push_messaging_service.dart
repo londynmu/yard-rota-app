@@ -46,8 +46,8 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   } catch (_) {}
 }
 
-/// Registers FCM on Android, syncs tokens to `device_tokens`, shows foreground
-/// notifications via [flutter_local_notifications], and routes taps.
+/// Registers FCM on Android and iOS, syncs tokens to `device_tokens`, shows
+/// foreground notifications via [flutter_local_notifications], and routes taps.
 class PushMessagingService {
   /// [client] may be null in widget tests (no Supabase). Production passes a
   /// client or relies on [Supabase.instance] after [Supabase.initialize].
@@ -86,7 +86,7 @@ class PushMessagingService {
   }
 
   Future<void> initialize() async {
-    if (kIsWeb || !Platform.isAndroid) {
+    if (kIsWeb || !(Platform.isAndroid || Platform.isIOS)) {
       return;
     }
     try {
@@ -99,23 +99,29 @@ class PushMessagingService {
     FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
 
     const androidInit = AndroidInitializationSettings('@mipmap/ic_launcher');
+    const darwinInit = DarwinInitializationSettings();
     await _local.initialize(
-      const InitializationSettings(android: androidInit),
+      const InitializationSettings(
+        android: androidInit,
+        iOS: darwinInit,
+      ),
       onDidReceiveNotificationResponse: _onLocalNotificationResponse,
     );
-    await _local
-        .resolvePlatformSpecificImplementation<
-          AndroidFlutterLocalNotificationsPlugin
-        >()
-        ?.createNotificationChannel(
-          const AndroidNotificationChannel(
-            kPushChannelId,
-            kPushChannelName,
-            description: 'Break, pre-check and rota reminders',
-            importance: Importance.high,
-            playSound: true,
-          ),
-        );
+    if (Platform.isAndroid) {
+      await _local
+          .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin
+          >()
+          ?.createNotificationChannel(
+            const AndroidNotificationChannel(
+              kPushChannelId,
+              kPushChannelName,
+              description: 'Break, pre-check and rota reminders',
+              importance: Importance.high,
+              playSound: true,
+            ),
+          );
+    }
 
     final messaging = FirebaseMessaging.instance;
     await messaging.requestPermission(alert: true, badge: true, sound: true);
@@ -223,11 +229,12 @@ class PushMessagingService {
     final userId = client?.auth.currentUser?.id;
     if (client == null || userId == null) return;
     final now = DateTime.now().toUtc().toIso8601String();
+    final platform = Platform.isIOS ? 'ios' : 'android';
     await client.from('device_tokens').upsert(
       <String, dynamic>{
         'user_id': userId,
         'token': token,
-        'platform': 'android',
+        'platform': platform,
         'updated_at': now,
       },
       onConflict: 'token',
@@ -302,6 +309,11 @@ class PushMessagingService {
           importance: Importance.high,
           priority: Priority.high,
           playSound: true,
+        ),
+        iOS: DarwinNotificationDetails(
+          presentAlert: true,
+          presentBadge: true,
+          presentSound: true,
         ),
       ),
       payload: jsonEncode(data),

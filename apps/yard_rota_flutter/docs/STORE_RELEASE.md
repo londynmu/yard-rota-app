@@ -11,6 +11,7 @@ Bundle / application ID on every platform: **`com.shunters.rota`** (new Play pac
 3. Make sure `https://shunters.net/privacy-policy.html`, `/terms.html` and `/delete-account.html` are deployed (web app `public/`).
 4. Create the support mailbox used in the app and legal pages (`support@shunters.net`, override with `--dart-define=SUPPORT_EMAIL=...`).
 5. **Passkeys (Android):** follow [`PASSKEYS_ANDROID.md`](PASSKEYS_ANDROID.md) — enable Auth Passkeys with RP ID `shunters.net`, keep Email provider on (PWA), put Play + upload SHA-256 into `public/.well-known/assetlinks.json`.
+6. **Passkeys / push (iOS):** follow [`PASSKEYS_IOS.md`](PASSKEYS_IOS.md), [`FIREBASE_IOS_APNS.md`](FIREBASE_IOS_APNS.md), and [`IOS_STORE_CHECKLIST.md`](IOS_STORE_CHECKLIST.md). Do not remove Android Origins or edit `assetlinks.json` when adding AASA.
 
 ### Android signing
 
@@ -61,6 +62,8 @@ Template: `android/app/google-services.json.example`.
 ### iOS / macOS signing
 
 Open `ios/Runner.xcworkspace` and `macos/Runner.xcworkspace` in Xcode → Runner target → Signing & Capabilities → select the team. Register `com.shunters.rota` in App Store Connect (one app record can hold both iOS and macOS).
+
+For iOS push + passkeys: enable Push Notifications and Associated Domains (`webcredentials:shunters.net`), place `GoogleService-Info.plist` under `ios/Runner/` (gitignored), and upload the APNs Auth Key in Firebase. Full owner steps: [`IOS_STORE_CHECKLIST.md`](IOS_STORE_CHECKLIST.md).
 
 ### GitHub Actions (signed AAB)
 

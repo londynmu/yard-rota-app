@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/auth/passkey_device_prefs.dart';
@@ -59,7 +60,11 @@ class _SecurityPasskeysScreenState extends State<SecurityPasskeysScreen> {
   Future<void> _addPasskey() async {
     setState(() => _busy = true);
     try {
-      await widget.apiClient.registerPasskey(friendlyName: 'Android phone');
+      await widget.apiClient.registerPasskey(
+        friendlyName: defaultTargetPlatform == TargetPlatform.iOS
+            ? 'iPhone'
+            : 'Android phone',
+      );
       await writePasskeyOnDeviceHint(true);
       if (!mounted) return;
       AppToast.success(
@@ -182,8 +187,8 @@ class _SecurityPasskeysScreenState extends State<SecurityPasskeysScreen> {
                 ),
                 const SizedBox(height: AppSpacing.xs),
                 Text(
-                  'Sign in with fingerprint or screen lock on this Android phone. '
-                  'Your password stays available as a backup.',
+                  'Sign in with Face ID, Touch ID, fingerprint, or screen lock '
+                  'on this device. Your password stays available as a backup.',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: colors.textSecondary,
                   ),
