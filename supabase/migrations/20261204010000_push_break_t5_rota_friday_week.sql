@@ -121,7 +121,8 @@ AS $$
     FROM public.break_push_sends s
     WHERE s.idempotency_key = d.idempotency_key
       AND s.status = 'sent'
-  );
+  )
+  ORDER BY d.user_id, d.idempotency_key, dt.updated_at DESC NULLS LAST, dt.created_at DESC;
 $$;
 
 COMMENT ON FUNCTION public.get_due_break_push_targets(timestamptz) IS
