@@ -27,6 +27,10 @@ function breakBody(kind: string, hm: string): string {
   if (kind === "t5_end") {
     return `Your break ends in 5 minutes (${hm})`;
   }
+  // Legacy 'start' until migration 20261204010000 is applied.
+  if (kind === "start") {
+    return `Your break starts now (${hm})`;
+  }
   return `Your break starts in 10 minutes (${hm})`;
 }
 
