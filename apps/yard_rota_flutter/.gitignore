@@ -47,6 +47,9 @@ app.*.map.json
 # Firebase Android client config (keep a local copy; CI uses a secret)
 /android/app/google-services.json
 
+# Firebase iOS client config (owner downloads from Firebase; do not commit)
+/ios/Runner/GoogleService-Info.plist
+
 # Build-time config (see config/env.example.json)
 /config/env.json
 

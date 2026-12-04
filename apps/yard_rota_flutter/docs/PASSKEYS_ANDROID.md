@@ -1,6 +1,7 @@
 # Passkeys on Android (owner checklist)
 
-True passkey sign-in (Supabase Auth WebAuthn). **PWA stays on email + password.** iOS is deferred.
+True passkey sign-in (Supabase Auth WebAuthn). **PWA stays on email + password.**  
+iOS checklist: [`PASSKEYS_IOS.md`](PASSKEYS_IOS.md) — keep every Android Origin / `assetlinks.json` entry when enabling iOS.
 
 ## 1. Supabase Dashboard (`jkjvtvwedjiupxoibpld`)
 

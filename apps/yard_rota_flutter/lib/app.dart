@@ -97,7 +97,9 @@ class _YardRotaAppState extends State<YardRotaApp> with WidgetsBindingObserver {
   String? _authNotice;
 
   bool get _passkeysSupported =>
-      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS);
   late ThemeMode _themeMode;
   late LightHomeWallpaper _lightHomeWallpaper;
   late DarkHomeWallpaper _darkHomeWallpaper;
@@ -360,7 +362,11 @@ class _YardRotaAppState extends State<YardRotaApp> with WidgetsBindingObserver {
     try {
       await RetryExecutor.run(
         task: () =>
-            _apiClient.registerPasskey(friendlyName: 'Android phone'),
+            _apiClient.registerPasskey(
+              friendlyName: defaultTargetPlatform == TargetPlatform.iOS
+                  ? 'iPhone'
+                  : 'Android phone',
+            ),
         retryUnauthorized: false,
         requestTimeout: NetworkPolicy.authRequestTimeout,
       );
