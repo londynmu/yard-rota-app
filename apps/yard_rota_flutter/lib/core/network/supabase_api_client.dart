@@ -5,11 +5,13 @@ import 'network_policy.dart';
 import '../../features/my_rota/domain/my_rota_week_logic.dart';
 import '../../features/stats/domain/stats_models.dart';
 import 'package:passkeys/authenticator.dart';
-import 'package:passkeys/exceptions.dart';
+import 'package:passkeys/types.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:supabase_flutter/src/passkey/passkey_options_mapper.dart';
 
 // Passkey helpers are @experimental in supabase_flutter / gotrue.
 // ignore_for_file: experimental_member_use
+// ignore_for_file: implementation_imports
 
 class SupabaseApiClient implements ApiClient {
   SupabaseApiClient(this._client, {PasskeyAuthenticator? passkeyAuthenticator})
@@ -67,16 +69,23 @@ class SupabaseApiClient implements ApiClient {
   }
 
   @override
-  Future<UserSession> loginWithPasskey() async {
+  Future<UserSession> loginWithPasskey({
+    bool preferImmediatelyAvailableCredentials = true,
+  }) async {
     late final AuthResponse response;
     try {
-      response = await _client.auth.signInWithPasskey(_passkeyAuthenticator);
+      response = await _signInWithPasskey(
+        preferImmediatelyAvailableCredentials:
+            preferImmediatelyAvailableCredentials,
+      );
     } on PasskeyAuthCancelledException {
       throw const UnauthorizedException('Passkey sign-in was cancelled.');
     } on AuthException catch (error) {
       throw UnauthorizedException(error.message);
+    } on PasskeyUnavailableException {
+      rethrow;
     } catch (error) {
-      throw TransientNetworkException(error.toString());
+      _rethrowPasskeyPlatformError(error, registering: false);
     }
 
     final user = response.user;
@@ -99,9 +108,95 @@ class SupabaseApiClient implements ApiClient {
       throw const UnauthorizedException('Passkey registration was cancelled.');
     } on AuthException catch (error) {
       throw UnauthorizedException(error.message);
+    } on PasskeyUnavailableException {
+      rethrow;
     } catch (error) {
-      throw TransientNetworkException(error.toString());
+      _rethrowPasskeyPlatformError(error, registering: true);
     }
+  }
+
+  /// Mirrors [GoTrueClientPasskey.signInWithPasskey] but sets
+  /// [preferImmediatelyAvailableCredentials] for auto-prompt vs button.
+  Future<AuthResponse> _signInWithPasskey({
+    required bool preferImmediatelyAvailableCredentials,
+  }) async {
+    final authentication = await _client.auth.passkey.startAuthentication();
+    final mapped = passkeyAuthenticateRequestFromOptions(
+      authentication.options,
+    );
+    final request = AuthenticateRequestType(
+      relyingPartyId: mapped.relyingPartyId,
+      challenge: mapped.challenge,
+      mediation: mapped.mediation,
+      preferImmediatelyAvailableCredentials:
+          preferImmediatelyAvailableCredentials,
+      timeout: mapped.timeout,
+      userVerification: mapped.userVerification,
+      allowCredentials: mapped.allowCredentials,
+      prf: mapped.prf,
+      canBeSecurityKey: !preferImmediatelyAvailableCredentials,
+    );
+    final assertion = await _passkeyAuthenticator.authenticate(request);
+    return _client.auth.passkey.verifyAuthentication(
+      challengeId: authentication.challengeId,
+      credential: assertion.toJson(),
+    );
+  }
+
+  Never _rethrowPasskeyPlatformError(
+    Object error, {
+    required bool registering,
+  }) {
+    if (error is NoCredentialsAvailableException) {
+      throw const PasskeyUnavailableException(
+        'No passkey found on this device. Sign in with email and password, '
+        'or use a passkey from another device.',
+      );
+    }
+    if (error is DeviceNotSupportedException ||
+        error is PasskeyUnsupportedException) {
+      throw const PasskeyUnavailableException(
+        'Passkeys need iOS 16 or later (or a supported Android device).',
+      );
+    }
+    if (error is DomainNotAssociatedException) {
+      throw const PasskeyUnavailableException(
+        'Passkeys are not set up for this app build. Use email and password.',
+      );
+    }
+    if (error is ExcludeCredentialsCanNotBeRegisteredException) {
+      throw const PasskeyUnavailableException(
+        'A passkey already exists on this device. Try signing in with it.',
+      );
+    }
+    if (error is NoCreateOptionException) {
+      throw PasskeyUnavailableException(
+        registering
+            ? 'Turn on a device passcode (or Face ID) in Settings to create a passkey.'
+            : 'Turn on a device passcode (or Face ID) in Settings to use passkeys.',
+      );
+    }
+    if (error is MissingGoogleSignInException ||
+        error is SyncAccountNotAvailableException) {
+      throw const PasskeyUnavailableException(
+        'Passkeys need a Google account on this device. Use email and password.',
+      );
+    }
+    if (error is TimeoutException) {
+      throw const PasskeyUnavailableException(
+        'Passkey timed out. Try again or use email and password.',
+      );
+    }
+    final text = error.toString().toLowerCase();
+    if (text.contains('passcode') ||
+        text.contains('not enrolled') ||
+        text.contains('no passcode') ||
+        text.contains('lock screen')) {
+      throw const PasskeyUnavailableException(
+        'Turn on a device passcode (or Face ID) in Settings to use passkeys.',
+      );
+    }
+    throw TransientNetworkException(error.toString());
   }
 
   @override
@@ -288,7 +383,7 @@ class SupabaseApiClient implements ApiClient {
     required UpdateProfileRequest request,
   }) async {
     final userId = _currentUserId();
-    final payload = <String, dynamic>{
+    final basePayload = <String, dynamic>{
       'id': userId,
       'first_name': request.firstName.trim(),
       'last_name': request.lastName.trim(),
@@ -301,22 +396,36 @@ class SupabaseApiClient implements ApiClient {
       'updated_at': DateTime.now().toUtc().toIso8601String(),
     };
     if (request.avatarUrl != null) {
-      payload['avatar_url'] = request.avatarUrl;
-    }
-    if (request.completeProfile) {
-      payload['profile_completed'] = true;
-      payload['account_status'] = AccountStatus.pendingApproval.dbValue;
+      basePayload['avatar_url'] = request.avatarUrl;
     }
     try {
-      await _client.from('profiles').upsert(payload);
-      // Messaging columns cannot be upserted (SELECT revoked); update separately.
+      // Ensure the profile row exists before messaging UPDATE (0-row safe).
+      await _client.from('profiles').upsert(basePayload);
+
+      // Messaging columns cannot be upserted (SELECT revoked). Write phone
+      // before marking the profile complete so a failed phone save cannot
+      // leave profile_completed=true without a number.
       if (request.updateMessaging) {
         await updateOwnMessaging(
           phoneE164: request.phoneE164,
           whatsappOptIn: request.whatsappOptIn,
         );
       }
+
+      if (request.completeProfile) {
+        await _client.from('profiles').upsert({
+          ...basePayload,
+          'profile_completed': true,
+          'account_status': AccountStatus.pendingApproval.dbValue,
+        });
+      }
       return await getProfile();
+    } on DuplicatePhoneException {
+      rethrow;
+    } on TransientNetworkException {
+      rethrow;
+    } on UnauthorizedException {
+      rethrow;
     } on PostgrestException catch (error) {
       throw TransientNetworkException(error.message);
     } catch (error) {
@@ -361,10 +470,22 @@ class SupabaseApiClient implements ApiClient {
     try {
       await _client.from('profiles').update(payload).eq('id', userId);
     } on PostgrestException catch (error) {
+      if (_isUniquePhoneViolation(error)) {
+        throw const DuplicatePhoneException();
+      }
       throw TransientNetworkException(error.message);
     } catch (error) {
+      if (error is DuplicatePhoneException) rethrow;
       throw TransientNetworkException(error.toString());
     }
+  }
+
+  bool _isUniquePhoneViolation(PostgrestException error) {
+    final code = error.code?.toString() ?? '';
+    final text = '${error.message} ${error.details ?? ''}'.toLowerCase();
+    return code == '23505' ||
+        (text.contains('phone_e164') && text.contains('unique')) ||
+        (text.contains('duplicate') && text.contains('phone'));
   }
 
   @override

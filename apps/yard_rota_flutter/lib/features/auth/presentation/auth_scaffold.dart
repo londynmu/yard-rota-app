@@ -6,6 +6,7 @@ import '../../../core/theme/app_appearance.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/theme/home_wallpaper.dart';
 import '../../../core/theme/theme_extensions.dart';
+import '../../../core/ui/app_button.dart';
 import '../../../core/ui/app_card.dart';
 import '../../../core/ui/menu_group.dart';
 
@@ -66,16 +67,55 @@ class AuthScaffold extends StatelessWidget {
 }
 
 /// Startup spinner on the same background, so there is no flash before the
-/// login screen appears.
+/// login screen appears. Optional [errorMessage] + [onRetry] for cold-start
+/// restore failures (offline / timeout).
 class AuthLoadingScreen extends StatelessWidget {
-  const AuthLoadingScreen({super.key});
+  const AuthLoadingScreen({
+    super.key,
+    this.errorMessage,
+    this.onRetry,
+    this.onContinueToLogin,
+  });
+
+  final String? errorMessage;
+  final VoidCallback? onRetry;
+  final VoidCallback? onContinueToLogin;
 
   @override
   Widget build(BuildContext context) {
-    return const AuthTheme(
+    final error = errorMessage?.trim();
+    return AuthTheme(
       child: Scaffold(
         backgroundColor: Colors.transparent,
-        body: Center(child: CircularProgressIndicator()),
+        body: Center(
+          child: error == null || error.isEmpty
+              ? const CircularProgressIndicator()
+              : Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        error,
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.bodyMedium,
+                      ),
+                      if (onRetry != null) ...[
+                        const SizedBox(height: AppSpacing.lg),
+                        AppButton(label: 'Retry', onPressed: onRetry),
+                      ],
+                      if (onContinueToLogin != null) ...[
+                        const SizedBox(height: AppSpacing.sm),
+                        AppButton(
+                          label: 'Sign in',
+                          variant: AppButtonVariant.ghost,
+                          onPressed: onContinueToLogin,
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+        ),
       ),
     );
   }

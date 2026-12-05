@@ -34,6 +34,10 @@ class RetryExecutor {
         if (attempt > NetworkPolicy.maxRetryAttempts) {
           rethrow;
         }
+      } on PasskeyUnavailableException {
+        rethrow;
+      } on DuplicatePhoneException {
+        rethrow;
       }
 
       await Future<void>.delayed(backoff);

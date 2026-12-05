@@ -42,3 +42,26 @@ class TransientNetworkException implements Exception {
   @override
   String toString() => 'TransientNetworkException(message: $message)';
 }
+
+/// Platform/passkey ceremony failed in a way that is not a network outage.
+/// Do not retry these with [RetryExecutor] as TransientNetworkException.
+class PasskeyUnavailableException implements Exception {
+  const PasskeyUnavailableException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => 'PasskeyUnavailableException(message: $message)';
+}
+
+/// Profile messaging write failed because the phone is already used.
+class DuplicatePhoneException implements Exception {
+  const DuplicatePhoneException([
+    this.message = 'This phone number is already used by another account.',
+  ]);
+
+  final String message;
+
+  @override
+  String toString() => 'DuplicatePhoneException(message: $message)';
+}

@@ -21,6 +21,10 @@ class MockApiClient implements ApiClient {
     profileCompleted: true,
   );
 
+  /// Last [updateProfile] request (for onboarding / phone tests).
+  UpdateProfileRequest? lastUpdateProfileRequest;
+  int updateProfileCallCount = 0;
+
   @override
   Stream<AuthFlowEvent> get authEvents => const Stream<AuthFlowEvent>.empty();
 
@@ -51,7 +55,9 @@ class MockApiClient implements ApiClient {
   }
 
   @override
-  Future<UserSession> loginWithPasskey() async {
+  Future<UserSession> loginWithPasskey({
+    bool preferImmediatelyAvailableCredentials = true,
+  }) async {
     await Future<void>.delayed(const Duration(milliseconds: 200));
     return const UserSession(
       userId: 'shunter-01',
@@ -148,6 +154,8 @@ class MockApiClient implements ApiClient {
   Future<UserProfile> updateProfile({
     required UpdateProfileRequest request,
   }) async {
+    updateProfileCallCount += 1;
+    lastUpdateProfileRequest = request;
     _profile = UserProfile(
       userId: _profile.userId,
       email: _profile.email,

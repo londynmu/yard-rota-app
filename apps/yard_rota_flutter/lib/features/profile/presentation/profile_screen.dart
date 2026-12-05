@@ -4,6 +4,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/models.dart';
 import '../../../core/network/my_rota_models.dart';
+import '../../../core/network/network_policy.dart';
 import '../../../core/network/phone_e164.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/theme/home_wallpaper.dart';
@@ -251,6 +252,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
             : 'Profile updated successfully.',
       );
       if (!widget.isRequired) Navigator.of(context).pop();
+    } on DuplicatePhoneException catch (error) {
+      if (mounted) AppToast.error(context, error.message);
     } catch (_) {
       if (mounted) AppToast.error(context, 'Could not save your profile.');
     } finally {
