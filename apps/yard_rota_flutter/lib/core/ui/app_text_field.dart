@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_tokens.dart';
+import '../theme/theme_extensions.dart';
 
 class AppTextField extends StatelessWidget {
   const AppTextField({
@@ -30,21 +31,36 @@ class AppTextField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ConstrainedBox(
-      constraints: const BoxConstraints(
-        minHeight: AppComponentTokens.buttonHeightMd,
-      ),
-      child: TextField(
-        controller: controller,
-        obscureText: obscureText,
-        keyboardType: keyboardType,
-        textInputAction: textInputAction,
-        onChanged: onChanged,
-        onSubmitted: onSubmitted,
-        maxLines: obscureText ? 1 : maxLines,
-        maxLength: maxLength,
-        decoration: InputDecoration(labelText: label, hintText: hint),
-      ),
+    final colors = context.appColors;
+    final textTheme = Theme.of(context).textTheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          label,
+          style: textTheme.bodyMedium?.copyWith(
+            fontWeight: FontWeight.w600,
+            color: colors.textPrimary,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        ConstrainedBox(
+          constraints: const BoxConstraints(
+            minHeight: AppComponentTokens.buttonHeightMd,
+          ),
+          child: TextField(
+            controller: controller,
+            obscureText: obscureText,
+            keyboardType: keyboardType,
+            textInputAction: textInputAction,
+            onChanged: onChanged,
+            onSubmitted: onSubmitted,
+            maxLines: obscureText ? 1 : maxLines,
+            maxLength: maxLength,
+            decoration: InputDecoration(hintText: hint),
+          ),
+        ),
+      ],
     );
   }
 }
