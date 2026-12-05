@@ -84,6 +84,9 @@ serve(async (req) => {
   let sent = 0;
   let failed = 0;
   let pruned = 0;
+  let tokenOk = 0;
+  let tokenFail = 0;
+  const tokenErrors: string[] = [];
 
   for (const row of targets) {
     const title = "Yard Rota";
@@ -91,6 +94,8 @@ serve(async (req) => {
     let delivered = false;
     let lastError = "";
 
+    // Send to every registered device (Android + iOS). Do not stop after the
+    // first success — multi-device users otherwise only get one platform.
     for (const token of row.fcm_tokens) {
       try {
         const result = await sendFcmMessage({
@@ -108,16 +113,25 @@ serve(async (req) => {
 
         if (result.ok) {
           delivered = true;
-          break;
+          tokenOk += 1;
+          continue;
         }
 
+        tokenFail += 1;
         lastError = result.error;
+        if (tokenErrors.length < 5) {
+          tokenErrors.push(result.error.slice(0, 180));
+        }
         if (result.unregistered) {
           await admin.from("device_tokens").delete().eq("token", token);
           pruned += 1;
         }
       } catch (err) {
+        tokenFail += 1;
         lastError = err instanceof Error ? err.message : String(err);
+        if (tokenErrors.length < 5) {
+          tokenErrors.push(lastError.slice(0, 180));
+        }
       }
     }
 
@@ -170,6 +184,9 @@ serve(async (req) => {
       sent,
       failed,
       pruned,
+      token_ok: tokenOk,
+      token_fail: tokenFail,
+      token_errors: tokenErrors,
     }),
     {
       status: 200,
