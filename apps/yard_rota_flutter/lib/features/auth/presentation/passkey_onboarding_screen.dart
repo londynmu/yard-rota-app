@@ -58,7 +58,7 @@ class PasskeyOnboardingScreen extends StatelessWidget {
         ),
         const SizedBox(height: AppSpacing.sm),
         Text(
-          'Create a passkey and unlock Yard Rota with your fingerprint or screen lock. Your password still works as a backup.',
+          'Create a passkey and unlock Yard Rota with Face ID, Touch ID, or your device screen lock. Your password still works as a backup.',
           textAlign: TextAlign.center,
           style: textTheme.bodyMedium?.copyWith(
             color: colors.textSecondary,

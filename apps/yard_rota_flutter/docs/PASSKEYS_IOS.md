@@ -39,9 +39,28 @@ In Xcode → Runner → Signing & Capabilities, confirm Associated Domains shows
 
 Dashboard: https://supabase.com/dashboard/project/jkjvtvwedjiupxoibpld/auth/passkeys
 
-## 4. Smoke test (iPhone)
+## 4. Simulator (optional)
+
+Passkeys on Simulator need a passcode and enrolled biometrics:
+
+1. Open the booted Simulator → **Features → Face ID → Enrolled**.
+2. Set a device passcode in **Settings → Face ID & Passcode** on the Simulator.
+3. Associated Domains still apply; use a Debug build signed with your team.
+4. If Create passkey fails, use **Not now** — password login must keep working.
+5. Dev/CI only: `flutter run --dart-define=PASSKEY_SKIP_ONBOARDING=true` skips the post-approval passkey offer sheet (does not disable Account → Security).
+
+## 5. Smoke test (iPhone)
 
 1. Sign in with email + password.
-2. Account → Security → Add passkey (Face ID / Touch ID).
-3. Sign out, then Sign in with passkey.
-4. Confirm Android passkey / password login still work on a Play build.
+2. After approval, Create passkey — you should **stay signed in** (no forced re-login).
+3. Or Account → Security → Add passkey (Face ID / Touch ID).
+4. Sign out, then Sign in with passkey (or email/password).
+5. Confirm Android passkey / password login still work on a Play build.
+
+## 6. Live AASA check
+
+```bash
+curl -sS https://shunters.net/.well-known/apple-app-site-association
+```
+
+Expect JSON with `webcredentials.apps` containing `SLFR9WF9PH.com.shunters.rota` (or your current Team ID). Must not return the SPA HTML.

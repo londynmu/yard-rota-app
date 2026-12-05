@@ -78,6 +78,7 @@ serve(async (req) => {
     let delivered = false;
     let lastError = "";
 
+    // Deliver to every device token (Android + iOS), not only the first success.
     for (const token of group.fcm_tokens) {
       try {
         const result = await sendFcmMessage({
@@ -93,7 +94,7 @@ serve(async (req) => {
 
         if (result.ok) {
           delivered = true;
-          break;
+          continue;
         }
 
         lastError = result.error;

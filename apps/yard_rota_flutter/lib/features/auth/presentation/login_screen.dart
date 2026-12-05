@@ -161,7 +161,7 @@ class _LoginScreenState extends State<LoginScreen> {
             icon: Icons.fingerprint_rounded,
             title: 'Yard Rota',
             subtitle: widget.isLoading
-                ? 'Waiting for fingerprint…'
+                ? 'Waiting for Face ID…'
                 : 'Unlock with your passkey',
           ),
           const SizedBox(height: AppSpacing.xxxl),

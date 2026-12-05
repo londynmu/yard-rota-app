@@ -124,18 +124,31 @@ class PushMessagingService {
     }
 
     final messaging = FirebaseMessaging.instance;
-    await messaging.requestPermission(alert: true, badge: true, sound: true);
-    await messaging.setForegroundNotificationPresentationOptions(
-      alert: true,
-      badge: true,
-      sound: true,
-    );
+    try {
+      // Timeout: permission sheet must not hang forever if UI is not ready.
+      await messaging
+          .requestPermission(alert: true, badge: true, sound: true)
+          .timeout(const Duration(seconds: 12));
+      await messaging.setForegroundNotificationPresentationOptions(
+        alert: true,
+        badge: true,
+        sound: true,
+      );
+    } catch (error) {
+      debugPrint('FCM permission / presentation options failed: $error');
+    }
 
     FirebaseMessaging.onMessage.listen(_showForegroundNotification);
     FirebaseMessaging.onMessageOpenedApp.listen(_handleRemoteOpen);
-    final initial = await messaging.getInitialMessage();
-    if (initial != null) {
-      _handleRemoteOpen(initial);
+    try {
+      final initial = await messaging
+          .getInitialMessage()
+          .timeout(const Duration(seconds: 5));
+      if (initial != null) {
+        _handleRemoteOpen(initial);
+      }
+    } catch (error) {
+      debugPrint('FCM getInitialMessage failed: $error');
     }
 
     messaging.onTokenRefresh.listen((token) {
@@ -153,7 +166,9 @@ class PushMessagingService {
     final userId = client?.auth.currentUser?.id;
     if (client == null || userId == null) return;
     try {
-      final token = await FirebaseMessaging.instance.getToken();
+      final token = await FirebaseMessaging.instance
+          .getToken()
+          .timeout(const Duration(seconds: 15));
       if (token == null || token.isEmpty) return;
       _currentToken = token;
       await _upsertToken(token);

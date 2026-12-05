@@ -49,64 +49,77 @@ class ProfileOptionField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
+    final textTheme = Theme.of(context).textTheme;
     final display = value == null ? null : items[value];
-    return Material(
-      color: colors.bgSecondary,
-      borderRadius: BorderRadius.circular(AppRadius.md),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        onTap: items.isEmpty
-            ? null
-            : () async {
-                final picked = await showProfileOptionSheet(
-                  context: context,
-                  title: label,
-                  options: items,
-                  selectedValue: value,
-                  allowClear: allowClear,
-                );
-                if (picked == null) return;
-                if (picked == kProfileOptionCleared) {
-                  onChanged(null);
-                  return;
-                }
-                onChanged(picked);
-              },
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(
-            minHeight: AppComponentTokens.buttonHeightMd,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          label,
+          style: textTheme.bodyMedium?.copyWith(
+            fontWeight: FontWeight.w600,
+            color: colors.textPrimary,
           ),
-          child: InputDecorator(
-          isEmpty: display == null,
-          decoration: InputDecoration(
-            labelText: label,
-            filled: false,
-            suffixIcon: Icon(
-              Icons.expand_more_rounded,
-              color: colors.textTertiary,
-            ),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(AppRadius.md),
-              borderSide: BorderSide(color: colors.borderDefault),
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(AppRadius.md),
-              borderSide: BorderSide(color: colors.borderDefault),
-            ),
-          ),
-          child: Text(
-              display ?? placeholder,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: display == null
-                    ? colors.textTertiary
-                    : colors.textPrimary,
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        Material(
+          color: colors.bgSecondary,
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            onTap: items.isEmpty
+                ? null
+                : () async {
+                    final picked = await showProfileOptionSheet(
+                      context: context,
+                      title: label,
+                      options: items,
+                      selectedValue: value,
+                      allowClear: allowClear,
+                    );
+                    if (picked == null) return;
+                    if (picked == kProfileOptionCleared) {
+                      onChanged(null);
+                      return;
+                    }
+                    onChanged(picked);
+                  },
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                minHeight: AppComponentTokens.buttonHeightMd,
+              ),
+              child: InputDecorator(
+                isEmpty: display == null,
+                decoration: InputDecoration(
+                  filled: false,
+                  suffixIcon: Icon(
+                    Icons.expand_more_rounded,
+                    color: colors.textTertiary,
+                  ),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(AppRadius.md),
+                    borderSide: BorderSide(color: colors.borderDefault),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(AppRadius.md),
+                    borderSide: BorderSide(color: colors.borderDefault),
+                  ),
+                ),
+                child: Text(
+                  display ?? placeholder,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: textTheme.bodyMedium?.copyWith(
+                    color: display == null
+                        ? colors.textTertiary
+                        : colors.textPrimary,
+                  ),
+                ),
               ),
             ),
           ),
         ),
-      ),
+      ],
     );
   }
 }

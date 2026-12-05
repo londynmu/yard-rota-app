@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
@@ -56,9 +58,6 @@ Future<void> _bootstrap() async {
   );
 
   final pushMessaging = PushMessagingService();
-  // Soft-fail: missing google-services match (e.g. .dev) must not block launch.
-  await pushMessaging.initialize();
-
   final localDb = await AppLocalDatabase.openDefault();
 
   runApp(
@@ -71,4 +70,14 @@ Future<void> _bootstrap() async {
       initialDarkHomeWallpaper: initialDarkWallpaper,
     ),
   );
+
+  // After first frame only: awaiting FCM/APNs or the iOS permission sheet
+  // before runApp freezes the native splash (seen on TestFlight).
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    unawaited(
+      pushMessaging.initialize().catchError((Object error, StackTrace stack) {
+        debugPrint('PushMessagingService.initialize failed: $error\n$stack');
+      }),
+    );
+  });
 }

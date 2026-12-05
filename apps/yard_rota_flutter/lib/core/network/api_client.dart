@@ -10,8 +10,14 @@ abstract class ApiClient {
   Future<UserSession?> restoreSession();
   Future<UserSession> login({required String email, required String password});
 
-  /// Passwordless sign-in via platform passkey (Android WebAuthn / Credential Manager).
-  Future<UserSession> loginWithPasskey();
+  /// Passwordless sign-in via platform passkey (iOS / Android WebAuthn).
+  ///
+  /// When [preferImmediatelyAvailableCredentials] is true (auto-prompt), the
+  /// platform only offers on-device passkeys. Pass false for the explicit
+  /// "Sign in with passkey" button so QR / nearby / security keys can appear.
+  Future<UserSession> loginWithPasskey({
+    bool preferImmediatelyAvailableCredentials = true,
+  });
 
   Future<RegistrationResult> register({
     required String email,

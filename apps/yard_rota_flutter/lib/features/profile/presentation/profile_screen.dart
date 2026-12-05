@@ -4,6 +4,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/models.dart';
 import '../../../core/network/my_rota_models.dart';
+import '../../../core/network/network_policy.dart';
 import '../../../core/network/phone_e164.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/theme/home_wallpaper.dart';
@@ -197,24 +198,33 @@ class _ProfileScreenState extends State<ProfileScreen> {
       return;
     }
 
-    String? normalizedPhone;
-    var updateMessaging = false;
-    if (!widget.isRequired) {
-      try {
-        normalizedPhone = normalizePhoneE164(_phone.text);
-      } on FormatException catch (error) {
-        AppToast.warning(context, error.message);
-        return;
-      }
-      if (_whatsappOptIn && normalizedPhone == null) {
-        AppToast.warning(
-          context,
-          'Add a phone number to enable WhatsApp reminders',
-        );
-        return;
-      }
-      updateMessaging = true;
+    final String? normalizedPhone;
+    try {
+      normalizedPhone = normalizePhoneE164(_phone.text);
+    } on FormatException catch (error) {
+      AppToast.warning(context, error.message);
+      return;
     }
+
+    // Onboarding: phone is required for shift/ops contact.
+    if (widget.isRequired && normalizedPhone == null) {
+      AppToast.warning(context, 'Add a phone number to complete your profile.');
+      return;
+    }
+
+    if (!widget.isRequired && _whatsappOptIn && normalizedPhone == null) {
+      AppToast.warning(
+        context,
+        'Add a phone number to enable WhatsApp reminders',
+      );
+      return;
+    }
+
+    // Always write messaging columns when completing profile or editing later.
+    final updateMessaging = true;
+    final whatsappOptIn = widget.isRequired
+        ? false
+        : (_whatsappOptIn && normalizedPhone != null);
 
     setState(() => _saving = true);
     try {
@@ -229,9 +239,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           avatarUrl: _avatarUrl,
           completeProfile: widget.isRequired,
           phoneE164: normalizedPhone,
-          whatsappOptIn: updateMessaging
-              ? (_whatsappOptIn && normalizedPhone != null)
-              : null,
+          whatsappOptIn: whatsappOptIn,
           updateMessaging: updateMessaging,
         ),
       );
@@ -244,6 +252,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
             : 'Profile updated successfully.',
       );
       if (!widget.isRequired) Navigator.of(context).pop();
+    } on DuplicatePhoneException catch (error) {
+      if (mounted) AppToast.error(context, error.message);
     } catch (_) {
       if (mounted) AppToast.error(context, 'Could not save your profile.');
     } finally {
@@ -721,6 +731,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
           AppTextField(label: 'First name', controller: _firstName),
           const SizedBox(height: AppSpacing.md),
           AppTextField(label: 'Last name', controller: _lastName),
+          const SizedBox(height: AppSpacing.md),
+          AppTextField(
+            label: 'Phone (WhatsApp)',
+            controller: _phone,
+            keyboardType: TextInputType.phone,
+            hint: '+447…',
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            'Phone is required so we can confirm your shifts and send '
+            'operational reminders about PreCheck and breaks. UK numbers OK '
+            'as 07… or +44….',
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: colors.textSecondary,
+            ),
+          ),
         ],
       ),
     );
