@@ -94,14 +94,48 @@ const johnNew = {
 };
 
 describe('diffAddedSlots', () => {
-  test('ignores slots already in the baseline', () => {
+  const sentAt = '2026-08-22T06:00:00.000Z';
+
+  test('legacy snapshot shape still filters by assignment key', () => {
     const added = diffAddedSlots([janeWed, janeFri], [janeWed]);
     expect(added).toHaveLength(1);
     expect(added[0].date).toBe('2026-08-28');
   });
 
-  test('returns a fully new person', () => {
-    const added = diffAddedSlots([janeWed, johnNew], [janeWed]);
+  test('returns empty when there is no send timestamp', () => {
+    expect(diffAddedSlots([{ ...janeFri, assigned_at: '2026-08-22T09:00:00.000Z' }], {})).toEqual([]);
+  });
+
+  test('keeps only slots assigned after time zero', () => {
+    const before = { ...janeWed, assigned_at: '2026-08-22T05:00:00.000Z' };
+    const after = { ...janeFri, assigned_at: '2026-08-22T09:00:00.000Z' };
+    const added = diffAddedSlots([before, after], { sentAt });
+    expect(added).toHaveLength(1);
+    expect(added[0].date).toBe('2026-08-28');
+  });
+
+  test('excludes acked slots even when assigned after time zero', () => {
+    const sat = {
+      ...janeWed,
+      date: '2026-08-22',
+      assigned_at: '2026-08-22T09:00:00.000Z',
+    };
+    const mon = {
+      ...janeWed,
+      date: '2026-08-24',
+      assigned_at: '2026-08-24T08:00:00.000Z',
+    };
+    const added = diffAddedSlots([sat, mon], {
+      sentAt,
+      ackKeys: [assignmentSlotKey(sat)],
+    });
+    expect(added.map((s) => s.date)).toEqual(['2026-08-24']);
+  });
+
+  test('returns a fully new person after time zero', () => {
+    const prior = { ...janeWed, assigned_at: '2026-08-22T05:00:00.000Z' };
+    const newbie = { ...johnNew, assigned_at: '2026-08-22T10:00:00.000Z' };
+    const added = diffAddedSlots([prior, newbie], { sentAt });
     expect(added.map((s) => s.user_id)).toEqual(['john']);
   });
 });
@@ -142,7 +176,14 @@ describe('groupAddedSlotsByAgency', () => {
       agency_name: 'H&G',
       agency_email: 'ravi.dass@h-grecruitment.com',
     };
-    const added = diffAddedSlots([thursday, { ...thursday }, thursday], []);
+    const stamped = {
+      ...thursday,
+      assigned_at: '2026-08-22T10:00:00.000Z',
+    };
+    const added = diffAddedSlots(
+      [stamped, { ...stamped }, stamped],
+      { sentAt: '2026-08-22T06:00:00.000Z' },
+    );
     expect(added).toHaveLength(1);
     const groups = groupAddedSlotsByAgency([thursday, { ...thursday }], []);
     expect(groups[0].people[0].shifts).toHaveLength(1);

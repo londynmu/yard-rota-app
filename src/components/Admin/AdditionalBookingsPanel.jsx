@@ -5,31 +5,24 @@ import { addDays, format } from 'date-fns';
 import { supabase } from '../../lib/supabaseClient';
 import { logSystemActivity } from '../../lib/systemActivityLog';
 import { useToast } from '../ui/ToastContext';
-import ConfirmDialog from '../ui/ConfirmDialog';
 import {
   buildAdditionalBookingsEmail,
   countAdditionalPeople,
   defaultCcAgencyIds,
-  diffAddedSlots,
   formatShiftClock,
   formatShiftDayLabel,
   formatShiftTypeLabel,
-  groupAddedSlotsByAgency,
   parseAgencyEmails,
   resolveCcAgencies,
 } from '../../utils/rotaAdditionalBookings';
 import {
-  ensureWeekBaseline,
-  fetchAssignedSlotsForWeek,
-  loadWeekBaseline,
-  mergeSlotsIntoBaseline,
+  acknowledgeAdditionalBookingSlots,
+  loadPendingAdditionalGroups,
   weekStartIso,
 } from '../../utils/rotaWeekBaseline';
 
 const ROTA_EMAIL_FROM = 'bookings@shunters.net';
 const ROTA_EMAIL_FROM_NAME = 'Rugby Shunters Rota';
-
-const outlineBtn = 'admin-btn';
 
 const compactEmailBtn =
   'inline-flex h-8 shrink-0 items-center justify-center rounded-lg border border-rota-toolbar-border bg-white px-2.5 text-xs font-semibold text-rota-text-primary transition hover:bg-rota-day-other-bg-from/40 disabled:cursor-not-allowed disabled:opacity-50';
@@ -56,10 +49,8 @@ export default function AdditionalBookingsPanel({
   const toast = useToast();
   const [loading, setLoading] = useState(false);
   const [sending, setSending] = useState(false);
-  const [baseline, setBaseline] = useState(null);
+  const [sendMarker, setSendMarker] = useState(null);
   const [groups, setGroups] = useState([]);
-  const [currentSlotCount, setCurrentSlotCount] = useState(0);
-  const [confirm, setConfirm] = useState(null);
   const [sendPreview, setSendPreview] = useState(null);
   const [showCcChooser, setShowCcChooser] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -98,26 +89,21 @@ export default function AdditionalBookingsPanel({
   const reload = useCallback(async () => {
     setLoading(true);
     try {
-      const [{ baseline: header, slots: baselineSlots }, currentSlots] = await Promise.all([
-        loadWeekBaseline(supabase, weekIso),
-        fetchAssignedSlotsForWeek(supabase, startDate),
-      ]);
-      setBaseline(header);
-      setCurrentSlotCount(currentSlots.length);
-      if (!header) {
-        setGroups([]);
-        return;
-      }
-      const added = diffAddedSlots(currentSlots, baselineSlots);
-      setGroups(groupAddedSlotsByAgency(added, baselineSlots));
+      const { marker, groups: nextGroups } = await loadPendingAdditionalGroups(
+        supabase,
+        startDate,
+      );
+      setSendMarker(marker);
+      setGroups(nextGroups);
     } catch (err) {
       console.error('Failed to load additional bookings', err);
       toast.error('Could not load additional bookings for this week');
+      setSendMarker(null);
       setGroups([]);
     } finally {
       setLoading(false);
     }
-  }, [startDate, weekIso]);
+  }, [startDate]);
 
   useEffect(() => {
     reload();
@@ -162,7 +148,7 @@ export default function AdditionalBookingsPanel({
   };
 
   const sendAdditionalBookings = async () => {
-    if (!sendPreview || !baseline?.id) return;
+    if (!sendPreview || !sendMarker?.sent_at) return;
 
     const {
       people,
@@ -230,7 +216,12 @@ export default function AdditionalBookingsPanel({
         );
       }
 
-      await mergeSlotsIntoBaseline(supabase, baseline.id, flattenPeopleShifts(people));
+      const slotsToAck = flattenPeopleShifts(people);
+      await acknowledgeAdditionalBookingSlots(supabase, {
+        weekStartIso: weekIso,
+        slots: slotsToAck,
+        userId: currentUser?.id,
+      });
       await logSystemActivity(supabase, currentUser, {
         entity_type: 'rota',
         action_type: 'additional_bookings_sent',
@@ -241,7 +232,7 @@ export default function AdditionalBookingsPanel({
           cc_agency_ids: ccAgencies.map((a) => a.id),
           cc_agency_names: ccAgencies.map((a) => a.name),
           extra_cc_emails: extraCcEmails,
-          slots_count: flattenPeopleShifts(people).length,
+          slots_count: slotsToAck.length,
           people_count: people.length,
           via: 'sendgrid',
         },
@@ -265,35 +256,6 @@ export default function AdditionalBookingsPanel({
       toast.error(err?.message || 'Could not send additional bookings email');
     } finally {
       setSending(false);
-    }
-  };
-
-  const markCurrentAsSent = async () => {
-    try {
-      const slots = await fetchAssignedSlotsForWeek(supabase, startDate);
-      const result = await ensureWeekBaseline(supabase, {
-        weekStartIso: weekIso,
-        source: 'manual',
-        slots,
-        userId: currentUser?.id,
-      });
-      if (result.created) {
-        await logSystemActivity(supabase, currentUser, {
-          entity_type: 'rota',
-          action_type: 'rota_baseline_created',
-          payload: { week_start: weekIso, source: 'manual', slots_count: slots.length },
-        });
-        toast.success('Current rota marked as sent');
-      } else if (result.reason === 'empty') {
-        toast.warning('No assigned shifts to mark as sent');
-      } else {
-        toast.info('This week already has a baseline');
-      }
-      await reload();
-      notifyBaselineChanged();
-    } catch (err) {
-      console.error(err);
-      toast.error('Could not mark this week as sent');
     }
   };
 
@@ -323,26 +285,11 @@ export default function AdditionalBookingsPanel({
     <div className="space-y-4 pb-8 pr-4 sm:pr-6">
       {loading ? (
         <p className="text-sm text-gray-500">Loading additional bookings...</p>
-      ) : !baseline ? (
+      ) : !sendMarker?.sent_at ? (
         <div className="card-modern space-y-3 p-4">
           <p className="text-sm text-charcoal">
-            Download or send the weekly schedule first. If you already sent it, mark the current rota as sent.
+            Send the weekly schedule to agencies first. Additional bookings are counted from that send.
           </p>
-          <button
-            type="button"
-            className={outlineBtn}
-            disabled={currentSlotCount === 0}
-            onClick={() =>
-              setConfirm({
-                title: 'Mark current rota as sent',
-                message: 'Use the current assigned rota as the baseline for this week? Future extra bookings will be compared against it.',
-                confirmText: 'Mark as sent',
-                onConfirm: markCurrentAsSent,
-              })
-            }
-          >
-            Mark current rota as sent
-          </button>
         </div>
       ) : pendingPeople === 0 ? (
         <div className="card-modern space-y-3 p-4">
@@ -424,17 +371,6 @@ export default function AdditionalBookingsPanel({
           )}
         </div>
       )}
-
-      <ConfirmDialog
-        isOpen={Boolean(confirm)}
-        onClose={() => setConfirm(null)}
-        onConfirm={() => confirm?.onConfirm?.()}
-        title={confirm?.title || ''}
-        message={confirm?.message || ''}
-        confirmText={confirm?.confirmText || 'OK'}
-        isDestructive={Boolean(confirm?.isDestructive)}
-        overlayClassName="z-[10000]"
-      />
 
       {sendPreview && createPortal(
         <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/70 p-4">

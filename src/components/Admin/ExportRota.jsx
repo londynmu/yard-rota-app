@@ -16,7 +16,7 @@ import {
   parseAgencyEmails,
   resolveCcAgencies,
 } from '../../utils/rotaAdditionalBookings';
-import { ensureWeekBaseline, fetchAssignedSlotsForWeek, weekStartIso } from '../../utils/rotaWeekBaseline';
+import { recordAgencySend, weekStartIso } from '../../utils/rotaWeekBaseline';
 
 /** Display / confirm From for weekly rota emails (SendGrid EMAIL_FROM). */
 const ROTA_EMAIL_FROM = 'bookings@shunters.net';
@@ -310,29 +310,24 @@ const ExportRota = ({ initialTab = 'weekly', initialStartDate = null, onBaseline
     return day === 6; // 6 to sobota w date-fns (0 - niedziela)
   };
 
-  const persistWeekBaseline = async (source) => {
+  const persistAgencySendMarker = async () => {
     try {
-      const slots = await fetchAssignedSlotsForWeek(supabase, startDate);
-      const result = await ensureWeekBaseline(supabase, {
+      const result = await recordAgencySend(supabase, {
         weekStartIso: weekStartIso(startDate),
-        source,
-        slots,
         userId: currentUser?.id,
       });
-      if (result.created) {
-        await logSystemActivity(supabase, currentUser, {
-          entity_type: 'rota',
-          action_type: 'rota_baseline_created',
-          payload: {
-            week_start: weekStartIso(startDate),
-            source,
-            slots_count: slots.length,
-          },
-        });
-        if (onBaselineChanged) onBaselineChanged();
-      }
+      await logSystemActivity(supabase, currentUser, {
+        entity_type: 'rota',
+        action_type: 'rota_sent_to_agencies',
+        payload: {
+          week_start: weekStartIso(startDate),
+          sent_at: result.sent_at,
+          reset: result.reset,
+        },
+      });
+      if (onBaselineChanged) onBaselineChanged();
     } catch (err) {
-      console.error('Failed to save week baseline', err);
+      console.error('Failed to save agency send marker', err);
     }
   };
 
@@ -390,7 +385,7 @@ const ExportRota = ({ initialTab = 'weekly', initialStartDate = null, onBaseline
   };
 
   // Generate and download CSV
-  const generateCSV = ({ skipBaseline = false } = {}) => {
+  const generateCSV = () => {
     if (rotaData.length === 0) {
       setError('No data available to export');
       return;
@@ -416,10 +411,6 @@ const ExportRota = ({ initialTab = 'weekly', initialStartDate = null, onBaseline
         csvContent,
       });
       setShowDownloadModal(true);
-
-      if (!skipBaseline) {
-        persistWeekBaseline('download');
-      }
 
       return csvContent;
     } catch (err) {
@@ -568,7 +559,7 @@ const ExportRota = ({ initialTab = 'weekly', initialStartDate = null, onBaseline
   };
 
   // Generate and download PDF
-  const generatePDF = async ({ skipBaseline = false } = {}) => {
+  const generatePDF = async () => {
     if (rotaData.length === 0) {
       setError('No data available to export');
       return;
@@ -587,10 +578,6 @@ const ExportRota = ({ initialTab = 'weekly', initialStartDate = null, onBaseline
         type: 'PDF',
       });
       setShowDownloadModal(true);
-
-      if (!skipBaseline) {
-        persistWeekBaseline('download');
-      }
 
       return pdf.doc;
     } catch (err) {
@@ -728,7 +715,7 @@ const ExportRota = ({ initialTab = 'weekly', initialStartDate = null, onBaseline
       const failedNames = failed.map((r) => r.agencyName).filter(Boolean);
 
       if (sent > 0) {
-        await persistWeekBaseline('send');
+        await persistAgencySendMarker();
       }
 
       if (failed.length === 0 && sent > 0) {
