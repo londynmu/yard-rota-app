@@ -195,6 +195,7 @@ const LoginStats = () => {
       break_assignment_added: 'Break assignment added',
       break_assignment_removed: 'Break assignment removed',
       rota_baseline_created: 'Rota baseline created',
+      rota_sent_to_agencies: 'Rota sent to agencies',
       additional_bookings_sent: 'Additional bookings sent',
     };
     return labels[actionType] || actionType;
@@ -226,10 +227,15 @@ const LoginStats = () => {
       if (actionType === 'break_assignment_added' || actionType === 'break_assignment_removed') {
         return [p.date, p.shift_type, p.location, toTimeHHMM(p.break_start_time)].filter(Boolean).join(', ');
       }
-      if (actionType === 'rota_baseline_created' || actionType === 'additional_bookings_sent') {
+      if (
+        actionType === 'rota_baseline_created'
+        || actionType === 'rota_sent_to_agencies'
+        || actionType === 'additional_bookings_sent'
+      ) {
         return [
           p.week_start,
           p.source,
+          p.sent_at,
           p.agency_name,
           p.slots_count != null ? `${p.slots_count} slots` : null,
           p.people_count != null ? `${p.people_count} people` : null,

@@ -1,5 +1,5 @@
 /**
- * Additional-booking (dobook) helpers: clock format, delta vs week baseline, agency emails.
+ * Additional-booking (dobook) helpers: clock format, pending vs send time zero + acks, agency emails.
  */
 
 export const EMAIL_SIGN_OFF = 'Michal Warda';
@@ -217,23 +217,48 @@ export function formatShiftTypeLabel(shiftType) {
 }
 
 /**
- * Current assigned slots minus baseline snapshot.
+ * @param {unknown} value
+ * @returns {number|null} epoch ms, or null if missing/invalid
+ */
+export function parseAssignedAtMs(value) {
+  if (value == null || value === '') return null;
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  const ms = Date.parse(String(value));
+  return Number.isFinite(ms) ? ms : null;
+}
+
+/**
+ * Pending additional slots: assigned after send time zero and not yet acked.
  * @param {object[]} currentSlots
- * @param {object[]} baselineSlots
+ * @param {{ sentAt?: string|null, ackKeys?: Iterable<string>|null }} [opts]
  * @returns {object[]}
  */
-export function diffAddedSlots(currentSlots, baselineSlots) {
-  const baseKeys = new Set((baselineSlots || []).map(assignmentSlotKey));
-  return uniqueSlotsByAssignmentKey(currentSlots).filter(
-    (slot) => !baseKeys.has(assignmentSlotKey(slot))
-  );
+export function diffAddedSlots(currentSlots, opts = {}) {
+  // Legacy snapshot call shape: diffAddedSlots(current, baselineSlotsArray)
+  if (Array.isArray(opts)) {
+    const baseKeys = new Set(opts.map(assignmentSlotKey));
+    return uniqueSlotsByAssignmentKey(currentSlots).filter(
+      (slot) => !baseKeys.has(assignmentSlotKey(slot)),
+    );
+  }
+
+  const sentAtMs = parseAssignedAtMs(opts?.sentAt);
+  if (sentAtMs == null) return [];
+
+  const ackKeys = new Set(opts?.ackKeys || []);
+  return uniqueSlotsByAssignmentKey(currentSlots).filter((slot) => {
+    if (!slot?.user_id) return false;
+    const assignedMs = parseAssignedAtMs(slot.assigned_at);
+    if (assignedMs == null || assignedMs <= sentAtMs) return false;
+    return !ackKeys.has(assignmentSlotKey(slot));
+  });
 }
 
 /**
  * Group added slots by agency, then person. Kind is "new" if the person had
- * no slots in the baseline; otherwise "extra".
+ * no prior slots at/before time zero; otherwise "extra".
  * @param {object[]} addedSlots
- * @param {object[]} baselineSlots
+ * @param {object[]|Set<string>|null} [priorSlotsOrUserIds] slots at/before send, or user id set
  * @returns {Array<{
  *   agencyId: string|null,
  *   agencyName: string,
@@ -246,8 +271,15 @@ export function diffAddedSlots(currentSlots, baselineSlots) {
  *   }>
  * }>}
  */
-export function groupAddedSlotsByAgency(addedSlots, baselineSlots) {
-  const baselineUserIds = new Set((baselineSlots || []).map((s) => s.user_id).filter(Boolean));
+export function groupAddedSlotsByAgency(addedSlots, priorSlotsOrUserIds) {
+  let priorUserIds;
+  if (priorSlotsOrUserIds instanceof Set) {
+    priorUserIds = priorSlotsOrUserIds;
+  } else {
+    priorUserIds = new Set(
+      (priorSlotsOrUserIds || []).map((s) => s.user_id).filter(Boolean),
+    );
+  }
   const byAgency = new Map();
 
   for (const slot of uniqueSlotsByAssignmentKey(addedSlots)) {
@@ -267,7 +299,7 @@ export function groupAddedSlotsByAgency(addedSlots, baselineSlots) {
       group.peopleMap.set(slot.user_id, {
         userId: slot.user_id,
         name: staffDisplayName(slot),
-        kind: baselineUserIds.has(slot.user_id) ? 'extra' : 'new',
+        kind: priorUserIds.has(slot.user_id) ? 'extra' : 'new',
         shifts: [],
       });
     }

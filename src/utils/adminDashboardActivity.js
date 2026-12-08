@@ -17,6 +17,7 @@ const SYSTEM_ACTION_LABELS = {
   break_assignment_added: 'Added to a break',
   break_assignment_removed: 'Removed from a break',
   rota_baseline_created: 'Created rota baseline',
+  rota_sent_to_agencies: 'Sent rota to agencies',
   additional_bookings_sent: 'Sent additional bookings',
 };
 
@@ -32,6 +33,7 @@ export const DASHBOARD_SYSTEM_ACTIONS = new Set([
   'slots_copied',
   'additional_bookings_sent',
   'rota_baseline_created',
+  'rota_sent_to_agencies',
   'template_applied',
 ]);
 
