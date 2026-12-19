@@ -8,7 +8,7 @@ Agent pisze kod. Ty robisz konta i sekrety. **Ta faza: tylko Android** (iOS ewen
 
 - tabele w Supabase (`device_tokens`, `push_opt_in`, ledger wysyłek), Edge Functions, cron
 - Flutter: FCM (Gradle Kotlin DSL), zapis tokenu, **przełącznik włącz/wyłącz w Profile**, kanał Android `yard_rota_alerts` z domyślnym dźwiękiem systemowym
-- przerwy: **10 minut przed startem** oraz **5 minut przed końcem** (Europe/London)
+- przerwy: **10 minut przed startem** oraz **5 minut przed końcem** (Europe/London); cron `break-push-reminders` co **1 minutę** (nie co 10), właściciel joba musi być `postgres` (konto tylko do odczytu nie odczyta sekretu Vault)
 - pre-check: push jeśli nie zrobiony w ciągu **1 h od startu zmiany** (osobno od WhatsApp)
 - rota digest FCM: **piątek 18:00** Europe/London, tylko **własne** zmiany w tygodniu **sobota→piątek** (ten sam tydzień co WhatsApp)
 
