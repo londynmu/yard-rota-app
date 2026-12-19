@@ -70,6 +70,6 @@ Expect `notifications.type = 'precheck_reminder'`.
 
 Activate only after successful manual invoke + owner approval:
 
-- `break-push-reminders` (~every 10 minutes)
-- `precheck-push-reminders` (~every 10 minutes)
+- `break-push-reminders` (every **1 minute** — required for 2-minute T-10 / T-5 windows; job owner must be `postgres`)
+- `precheck-push-reminders` (~every 10 minutes; job owner must be `postgres`)
 - `rota-assignment-push-digest` — Friday **18:00** Europe/London only (`active := false` until then)

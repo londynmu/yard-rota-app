@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -62,7 +63,19 @@ class PushMessagingService {
   PushNavigationHandler? _onNavigate;
   Map<String, String>? _queuedNavigation;
 
+  /// Completes when [initialize] finishes setup (or fails early).
+  final Completer<void> _initCompleter = Completer<void>();
+
+  /// In-flight sync so concurrent login/bootstrap callers do not overlap.
+  Future<void>? _syncInFlight;
+
+  /// Shared so [main] and tests can call [initialize] more than once.
+  Future<void>? _initFuture;
+
   bool get isReady => _ready;
+
+  /// Resolves after [initialize] marks the service ready (or gives up).
+  Future<void> get whenReady => _initCompleter.future;
 
   SupabaseClient? get _client {
     if (_clientOverride != null) return _clientOverride;
@@ -85,7 +98,19 @@ class PushMessagingService {
     }
   }
 
-  Future<void> initialize() async {
+  Future<void> initialize() {
+    return _initFuture ??= _initializeBody();
+  }
+
+  Future<void> _initializeBody() async {
+    try {
+      await _initializeBodyInner();
+    } finally {
+      _markInitDone();
+    }
+  }
+
+  Future<void> _initializeBodyInner() async {
     if (kIsWeb || !(Platform.isAndroid || Platform.isIOS)) {
       return;
     }
@@ -101,10 +126,7 @@ class PushMessagingService {
     const androidInit = AndroidInitializationSettings('@mipmap/ic_launcher');
     const darwinInit = DarwinInitializationSettings();
     await _local.initialize(
-      const InitializationSettings(
-        android: androidInit,
-        iOS: darwinInit,
-      ),
+      const InitializationSettings(android: androidInit, iOS: darwinInit),
       onDidReceiveNotificationResponse: _onLocalNotificationResponse,
     );
     if (Platform.isAndroid) {
@@ -141,9 +163,9 @@ class PushMessagingService {
     FirebaseMessaging.onMessage.listen(_showForegroundNotification);
     FirebaseMessaging.onMessageOpenedApp.listen(_handleRemoteOpen);
     try {
-      final initial = await messaging
-          .getInitialMessage()
-          .timeout(const Duration(seconds: 5));
+      final initial = await messaging.getInitialMessage().timeout(
+        const Duration(seconds: 5),
+      );
       if (initial != null) {
         _handleRemoteOpen(initial);
       }
@@ -152,53 +174,149 @@ class PushMessagingService {
     }
 
     messaging.onTokenRefresh.listen((token) {
-      _currentToken = token;
-      _upsertToken(token);
+      unawaited(_handleTokenRefresh(token));
     });
 
     _ready = true;
+    _markInitDone();
     await syncTokenForCurrentUser();
   }
 
-  Future<void> syncTokenForCurrentUser() async {
-    if (!_ready) return;
-    final client = _client;
-    final userId = client?.auth.currentUser?.id;
-    if (client == null || userId == null) return;
-    try {
-      final token = await FirebaseMessaging.instance
-          .getToken()
-          .timeout(const Duration(seconds: 15));
-      if (token == null || token.isEmpty) return;
-      _currentToken = token;
-      await _upsertToken(token);
-    } catch (error) {
-      debugPrint('FCM getToken/upsert failed: $error');
+  void _markInitDone() {
+    if (!_initCompleter.isCompleted) {
+      _initCompleter.complete();
     }
   }
 
+  /// Waits for [initialize] instead of dropping early callers, then upserts.
+  /// Concurrent callers wait and then run again, so a sync that started
+  /// before sign-in cannot swallow the login/bootstrap sync.
+  Future<void> syncTokenForCurrentUser() async {
+    while (_syncInFlight != null) {
+      await _syncInFlight;
+    }
+
+    final future = _syncTokenForCurrentUserBody();
+    _syncInFlight = future;
+    try {
+      await future;
+    } finally {
+      if (identical(_syncInFlight, future)) {
+        _syncInFlight = null;
+      }
+    }
+  }
+
+  Future<void> _syncTokenForCurrentUserBody() async {
+    if (!_ready) {
+      try {
+        await whenReady.timeout(const Duration(seconds: 20));
+      } catch (error) {
+        debugPrint('FCM wait for init failed: $error');
+        return;
+      }
+    }
+    if (!_ready) return;
+
+    final client = _client;
+    final userId = client?.auth.currentUser?.id;
+    if (client == null || userId == null) return;
+
+    // Retry: iOS may return null until APNs is ready.
+    for (var attempt = 0; attempt < 3; attempt++) {
+      try {
+        final token = await FirebaseMessaging.instance.getToken().timeout(
+          const Duration(seconds: 15),
+        );
+        if (token == null || token.isEmpty) {
+          if (attempt < 2) {
+            await Future<void>.delayed(Duration(seconds: 1 + attempt));
+            continue;
+          }
+          return;
+        }
+        final previous = _currentToken;
+        await _upsertToken(token);
+        _currentToken = token;
+        if (previous != null && previous.isNotEmpty && previous != token) {
+          await _deleteTokenRow(userId: userId, token: previous);
+        }
+        return;
+      } catch (error) {
+        debugPrint('FCM getToken/upsert failed (attempt $attempt): $error');
+        if (attempt < 2) {
+          await Future<void>.delayed(Duration(seconds: 1 + attempt));
+        }
+      }
+    }
+  }
+
+  Future<void> _handleTokenRefresh(String token) async {
+    final previous = _currentToken;
+    try {
+      await _upsertToken(token);
+      _currentToken = token;
+      final client = _client;
+      final userId = client?.auth.currentUser?.id;
+      if (previous != null &&
+          previous.isNotEmpty &&
+          previous != token &&
+          userId != null) {
+        await _deleteTokenRow(userId: userId, token: previous);
+      }
+    } catch (error) {
+      debugPrint('FCM onTokenRefresh upsert failed: $error');
+    }
+  }
+
+  /// Deletes only this device's token row. Never wipes every device for the user.
   Future<void> clearTokenForCurrentUser() async {
     final client = _client;
     final userId = client?.auth.currentUser?.id;
-    final token = _currentToken;
-    if (client == null || userId == null) return;
-    try {
-      if (token != null && token.isNotEmpty) {
-        await client
-            .from('device_tokens')
-            .delete()
-            .eq('user_id', userId)
-            .eq('token', token);
-      } else {
-        await client.from('device_tokens').delete().eq('user_id', userId);
-      }
-    } catch (error) {
-      debugPrint('FCM token delete failed: $error');
+    var token = _currentToken;
+    if (client == null || userId == null) {
+      try {
+        await FirebaseMessaging.instance.deleteToken();
+      } catch (_) {}
+      _currentToken = null;
+      return;
     }
+
+    if (token == null || token.isEmpty) {
+      try {
+        token = await FirebaseMessaging.instance.getToken().timeout(
+          const Duration(seconds: 8),
+        );
+      } catch (_) {
+        token = null;
+      }
+    }
+
+    if (token != null && token.isNotEmpty) {
+      await _deleteTokenRow(userId: userId, token: token);
+    }
+
     try {
       await FirebaseMessaging.instance.deleteToken();
     } catch (_) {}
     _currentToken = null;
+  }
+
+  Future<void> _deleteTokenRow({
+    required String userId,
+    required String token,
+  }) async {
+    final client = _client;
+    if (client == null) return;
+    try {
+      await client
+          .from('device_tokens')
+          .delete()
+          .eq('user_id', userId)
+          .eq('token', token);
+    } catch (error) {
+      debugPrint('FCM token delete failed: $error');
+    }
   }
 
   Future<bool> fetchPushOptIn() async {
@@ -231,11 +349,7 @@ class PushMessagingService {
     if (enabled) {
       await syncTokenForCurrentUser();
     } else if (_currentToken != null) {
-      await client
-          .from('device_tokens')
-          .delete()
-          .eq('user_id', userId)
-          .eq('token', _currentToken!);
+      await _deleteTokenRow(userId: userId, token: _currentToken!);
     }
   }
 
@@ -245,15 +359,21 @@ class PushMessagingService {
     if (client == null || userId == null) return;
     final now = DateTime.now().toUtc().toIso8601String();
     final platform = Platform.isIOS ? 'ios' : 'android';
-    await client.from('device_tokens').upsert(
-      <String, dynamic>{
-        'user_id': userId,
-        'token': token,
-        'platform': platform,
-        'updated_at': now,
-      },
-      onConflict: 'token',
-    );
+    final row = <String, dynamic>{
+      'user_id': userId,
+      'token': token,
+      'platform': platform,
+      'updated_at': now,
+    };
+    try {
+      await client.from('device_tokens').upsert(row, onConflict: 'token');
+    } catch (error) {
+      debugPrint('FCM token upsert failed, retrying replace: $error');
+      try {
+        await client.from('device_tokens').delete().eq('token', token);
+      } catch (_) {}
+      await client.from('device_tokens').insert(row);
+    }
   }
 
   void _handleRemoteOpen(RemoteMessage message) {
@@ -296,9 +416,7 @@ class PushMessagingService {
   }
 
   Map<String, String> _stringData(Map<String, dynamic> raw) {
-    return raw.map(
-      (key, value) => MapEntry(key, value?.toString() ?? ''),
-    );
+    return raw.map((key, value) => MapEntry(key, value?.toString() ?? ''));
   }
 
   Future<void> _showForegroundNotification(RemoteMessage message) async {

@@ -147,6 +147,11 @@ class _YardRotaAppState extends State<YardRotaApp> with WidgetsBindingObserver {
       onError: _handleAuthLinkError,
     );
     _bootstrap();
+    // Tests pump YardRotaApp without main(); production main() also calls this.
+    // initialize() is idempotent.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_pushMessaging.initialize());
+    });
   }
 
   @override
@@ -166,6 +171,10 @@ class _YardRotaAppState extends State<YardRotaApp> with WidgetsBindingObserver {
       return;
     }
     if (event == AuthFlowEvent.signedOut) {
+      // Best-effort local FCM teardown (DB row needs auth — prefer logout path).
+      try {
+        await _pushMessaging.clearTokenForCurrentUser();
+      } catch (_) {}
       setState(() {
         _session = null;
         _authScreen = _AuthScreen.login;
@@ -434,12 +443,11 @@ class _YardRotaAppState extends State<YardRotaApp> with WidgetsBindingObserver {
     });
     try {
       await RetryExecutor.run(
-        task: () =>
-            _apiClient.registerPasskey(
-              friendlyName: defaultTargetPlatform == TargetPlatform.iOS
-                  ? 'iPhone'
-                  : 'Android phone',
-            ),
+        task: () => _apiClient.registerPasskey(
+          friendlyName: defaultTargetPlatform == TargetPlatform.iOS
+              ? 'iPhone'
+              : 'Android phone',
+        ),
         retryUnauthorized: false,
         requestTimeout: NetworkPolicy.authRequestTimeout,
       );
@@ -506,8 +514,7 @@ class _YardRotaAppState extends State<YardRotaApp> with WidgetsBindingObserver {
                   : 'Passkey sign-in failed. Try again or use your password.')
             : detail;
       } else if (error is TimeoutException) {
-        _loginError =
-            'Request timed out. Check your connection and try again.';
+        _loginError = 'Request timed out. Check your connection and try again.';
       } else if (error is TransientNetworkException) {
         _loginError =
             'Could not reach the server. Check your connection and try again.';
@@ -574,6 +581,9 @@ class _YardRotaAppState extends State<YardRotaApp> with WidgetsBindingObserver {
   }
 
   Future<void> _completePasswordReset() async {
+    try {
+      await _pushMessaging.clearTokenForCurrentUser();
+    } catch (_) {}
     try {
       await _apiClient.signOut();
     } catch (_) {

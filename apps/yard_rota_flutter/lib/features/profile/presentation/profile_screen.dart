@@ -54,7 +54,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   final _firstName = TextEditingController();
   final _lastName = TextEditingController();
   final _phone = TextEditingController();
-  late final PushMessagingService _pushMessaging;
+  PushMessagingService? _pushMessaging;
   String _shift = 'day';
   String? _startTime;
   String? _location;
@@ -74,7 +74,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   @override
   void initState() {
     super.initState();
-    _pushMessaging = widget.pushMessaging ?? PushMessagingService();
+    _pushMessaging = widget.pushMessaging;
     _load();
   }
 
@@ -95,7 +95,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
         if (!widget.isRequired) widget.apiClient.getOwnMessaging(),
         if (!widget.isRequired) widget.apiClient.getOwnAttendanceHistory(),
         if (!widget.isRequired) widget.apiClient.getOwnViolationHistory(),
-        if (!widget.isRequired) _pushMessaging.fetchPushOptIn(),
+        if (!widget.isRequired && _pushMessaging != null)
+          _pushMessaging!.fetchPushOptIn(),
       ]);
       if (!mounted) return;
       final profile = results[0] as UserProfile;
@@ -115,7 +116,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
           _whatsappOptIn = messaging.whatsappOptIn;
           _attendance = results[4] as List<AttendanceHistoryItem>;
           _violations = results[5] as List<ViolationHistoryItem>;
-          _pushOptIn = results[6] as bool;
+          if (_pushMessaging != null) {
+            _pushOptIn = results[6] as bool;
+          }
         }
       });
     } catch (_) {
@@ -128,12 +131,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> _setPushOptIn(bool enabled) async {
+    final pushMessaging = _pushMessaging;
+    if (pushMessaging == null) return;
     setState(() {
       _pushBusy = true;
       _pushOptIn = enabled;
     });
     try {
-      await _pushMessaging.setPushOptIn(enabled);
+      await pushMessaging.setPushOptIn(enabled);
       if (mounted) {
         AppToast.success(
           context,
@@ -435,9 +440,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             Expanded(
               flex: 3,
               child: CustomScrollView(
-                slivers: [
-                  SliverList.list(children: mainPane),
-                ],
+                slivers: [SliverList.list(children: mainPane)],
               ),
             ),
           ],
@@ -480,8 +483,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     return AuthScaffold(
       title: 'Welcome to Yard Rota',
-      subtitle:
-          'Complete your profile so an admin can approve your access.',
+      subtitle: 'Complete your profile so an admin can approve your access.',
       icon: Icons.badge_outlined,
       alignToTop: true,
       children: [
@@ -534,8 +536,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
             child: CircleAvatar(
               radius: AppSpacing.xxxl,
               backgroundColor: colors.infoBg,
-              backgroundImage:
-                  _avatarUrl == null ? null : NetworkImage(_avatarUrl!),
+              backgroundImage: _avatarUrl == null
+                  ? null
+                  : NetworkImage(_avatarUrl!),
               child: _avatarUrl == null
                   ? Icon(Icons.person_outline, color: colors.info, size: 36)
                   : null,
@@ -743,9 +746,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
             'Phone is required so we can confirm your shifts and send '
             'operational reminders about PreCheck and breaks. UK numbers OK '
             'as 07… or +44….',
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: colors.textSecondary,
-            ),
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(color: colors.textSecondary),
           ),
         ],
       ),
@@ -764,17 +767,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
         contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
         title: Text(
           'WhatsApp reminders',
-          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-            fontWeight: FontWeight.w600,
-          ),
+          style: Theme.of(
+            context,
+          ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
         ),
         subtitle: Text(
           _whatsappOptIn
               ? 'On — you get WhatsApp notifications.'
               : 'Off — you will not get WhatsApp notifications.',
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-            color: colors.textSecondary,
-          ),
+          style: Theme.of(
+            context,
+          ).textTheme.bodySmall?.copyWith(color: colors.textSecondary),
         ),
         value: _whatsappOptIn,
         onChanged: _saving
@@ -796,17 +799,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
         contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
         title: Text(
           'Push notifications',
-          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-            fontWeight: FontWeight.w600,
-          ),
+          style: Theme.of(
+            context,
+          ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
         ),
         subtitle: Text(
           _pushOptIn
               ? 'On — break reminders on this device.'
               : 'Off — you will not get break push alerts.',
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-            color: colors.textSecondary,
-          ),
+          style: Theme.of(
+            context,
+          ).textTheme.bodySmall?.copyWith(color: colors.textSecondary),
         ),
         value: _pushOptIn,
         onChanged: (_saving || _pushBusy) ? null : _setPushOptIn,

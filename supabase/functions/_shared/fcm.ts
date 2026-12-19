@@ -144,8 +144,14 @@ export async function sendFcmMessage(params: {
   });
 
   const text = await res.text();
-  let parsed: { name?: string; error?: { status?: string; message?: string } } =
-    {};
+  let parsed: {
+    name?: string;
+    error?: {
+      status?: string;
+      message?: string;
+      details?: Array<{ errorCode?: string }>;
+    };
+  } = {};
   try {
     parsed = JSON.parse(text);
   } catch {
@@ -156,17 +162,40 @@ export async function sendFcmMessage(params: {
     return { ok: true, name: parsed.name };
   }
 
-  const statusName = parsed.error?.status || "";
-  const unregistered =
-    res.status === 404 ||
-    statusName === "NOT_FOUND" ||
-    statusName === "UNREGISTERED" ||
-    /UNREGISTERED|Requested entity was not found/i.test(text);
-
+  // Only prune tokens FCM marks as UNREGISTERED. Do not treat a bare HTTP 404
+  // (e.g. wrong project_id) as a dead device token.
   return {
     ok: false,
     status: res.status,
     error: parsed.error?.message || text.slice(0, 500) || `HTTP ${res.status}`,
-    unregistered,
+    unregistered: isUnregisteredFcmError(parsed.error),
   };
+}
+
+/** True when FCM HTTP v1 says this registration token must be deleted. */
+export function isUnregisteredFcmError(
+  error:
+    | {
+      status?: string;
+      message?: string;
+      details?: Array<{ errorCode?: string }>;
+    }
+    | null
+    | undefined,
+): boolean {
+  if (!error) return false;
+  const statusName = error.status || "";
+  if (statusName === "UNREGISTERED") return true;
+  const codes = (error.details || [])
+    .map((d) => d?.errorCode || "")
+    .filter(Boolean);
+  if (codes.includes("UNREGISTERED")) return true;
+  // Typical UNREGISTERED body uses status NOT_FOUND + this message.
+  if (
+    statusName === "NOT_FOUND" &&
+    /UNREGISTERED|Requested entity was not found/i.test(error.message || "")
+  ) {
+    return true;
+  }
+  return false;
 }
