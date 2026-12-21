@@ -32,16 +32,12 @@ export function buildPushInboxInsert(input: PushInboxInput): PushInboxInsertRow 
   };
 }
 
-type InsertableClient = {
-  from: (table: string) => {
-    insert: (
-      row: PushInboxInsertRow,
-    ) => PromiseLike<{ error: { message: string } | null }>;
-  };
-};
+// Supabase client typing differs between Edge runtimes; keep the helper loose.
+// deno-lint-ignore no-explicit-any
+type InboxClient = { from: (table: string) => any };
 
 export async function recordPushInboxRow(
-  admin: InsertableClient,
+  admin: InboxClient,
   input: PushInboxInput,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const row = buildPushInboxInsert(input);
@@ -54,4 +50,30 @@ export async function recordPushInboxRow(
     return { ok: false, error: error.message };
   }
   return { ok: true };
+}
+
+/** One inbox row per send key. A failed write is returned, not swallowed. */
+export async function ensurePushInboxRow(
+  admin: InboxClient,
+  input: PushInboxInput,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const key = String(input.metadata?.idempotency_key || "");
+  if (key) {
+    const { data, error } = await admin
+      .from("notifications")
+      .select("id")
+      .eq("recipient_id", input.recipientId)
+      .eq("type", input.type)
+      .contains("metadata", { idempotency_key: key })
+      .limit(1);
+    if (error) {
+      console.error("[pushInbox] lookup failed", error.message, {
+        type: input.type,
+        recipientId: input.recipientId,
+      });
+      return { ok: false, error: error.message };
+    }
+    if (data?.length) return { ok: true };
+  }
+  return recordPushInboxRow(admin, input);
 }

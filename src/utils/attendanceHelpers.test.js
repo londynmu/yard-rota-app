@@ -48,7 +48,7 @@ describe('attendanceHelpers', () => {
         { id: 'r2', user_id: 'u1', date: '2026-08-08', shift_type: 'night' },
         { id: 'r3', user_id: 'u2', date: '2026-08-09', shift_type: 'day' },
       ],
-      attendance: [{ scheduled_rota_id: 'r1' }],
+      attendance: [{ scheduled_rota_id: 'r1', status: 'no_show' }],
     });
 
     const keys = await getAbsentShiftKeysForDates(supabase, ['2026-08-08', '2026-08-09']);
@@ -68,6 +68,15 @@ describe('attendanceHelpers', () => {
         keys
       )
     ).toBe(false);
+  });
+
+  it('late does not hide the break', async () => {
+    const supabase = mockSupabase({
+      rota: [{ id: 'r1', user_id: 'u1', date: '2026-08-09', shift_type: 'day' }],
+      attendance: [{ scheduled_rota_id: 'r1', status: 'late' }],
+    });
+    const keys = await getAbsentShiftKeysForDates(supabase, ['2026-08-09']);
+    expect(keys.has(absentShiftKey('u1', '2026-08-09', 'day'))).toBe(false);
   });
 
   it('DB error is not treated as nobody absent', async () => {

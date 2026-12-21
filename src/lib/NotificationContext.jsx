@@ -158,7 +158,8 @@ export const NotificationProvider = ({ children }) => {
     const { error } = await supabase
       .from('notifications')
       .delete()
-      .in('id', readIds);
+      .in('id', readIds)
+      .eq('is_read', true);
     if (error) {
       await refreshInboxNotifications();
       throw error;

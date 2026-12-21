@@ -228,9 +228,28 @@ class _HomeHubScreenState extends State<HomeHubScreen>
         _openPreCheckFromPush();
       case PushNavigationTarget.notifications:
         _openNotificationsFromPush();
+      case PushNavigationTarget.myRota:
+        _openMyRotaFromPush(data['week_start']);
       case null:
         break;
     }
+  }
+
+  Future<void> _openMyRotaFromPush(String? weekStartYmd) async {
+    _track('/my-rota', 'My Rota');
+    final digest = weekStartYmd != null && weekStartYmd.length >= 10;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (context) => MyRotaScreen(
+          repository: widget.myRotaRepository,
+          session: widget.session,
+          lightHomeWallpaper: widget.lightHomeWallpaper,
+          darkHomeWallpaper: widget.darkHomeWallpaper,
+          digestWeekStartYmd: digest ? weekStartYmd : null,
+          digestMineOnly: digest,
+        ),
+      ),
+    );
   }
 
   Future<void> _openBreaksFromPush() async {
@@ -274,6 +293,12 @@ class _HomeHubScreenState extends State<HomeHubScreen>
           session: widget.session,
           lightHomeWallpaper: widget.lightHomeWallpaper,
           darkHomeWallpaper: widget.darkHomeWallpaper,
+          onOpenNotification: (item) {
+            _onPushNavigate(item.type, <String, String>{
+              'type': item.type,
+              'week_start': item.metadata['week_start']?.toString() ?? '',
+            });
+          },
         ),
       ),
     );
@@ -410,17 +435,7 @@ class _HomeHubScreenState extends State<HomeHubScreen>
       return;
     }
     if (spec.isMyRota) {
-      _track('/my-rota', 'My Rota');
-      await Navigator.of(context).push<void>(
-        MaterialPageRoute<void>(
-          builder: (context) => MyRotaScreen(
-            repository: widget.myRotaRepository,
-            session: widget.session,
-            lightHomeWallpaper: widget.lightHomeWallpaper,
-            darkHomeWallpaper: widget.darkHomeWallpaper,
-          ),
-        ),
-      );
+      await _openMyRotaFromPush(null);
       return;
     }
     if (spec.isPreCheck) {
@@ -508,6 +523,12 @@ class _HomeHubScreenState extends State<HomeHubScreen>
             session: widget.session,
             lightHomeWallpaper: widget.lightHomeWallpaper,
             darkHomeWallpaper: widget.darkHomeWallpaper,
+            onOpenNotification: (item) {
+              _onPushNavigate(item.type, <String, String>{
+                'type': item.type,
+                'week_start': item.metadata['week_start']?.toString() ?? '',
+              });
+            },
           ),
         ),
       );

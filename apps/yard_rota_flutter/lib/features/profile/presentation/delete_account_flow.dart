@@ -16,12 +16,17 @@ Future<bool> confirmAndDeleteAccount(
   BuildContext context, {
   required ApiClient apiClient,
   required Future<void> Function() onDeleted,
+  Future<void> Function()? beforeDelete,
 }) async {
   final password = await showDialog<String>(
     context: context,
     builder: (_) => const _DeleteAccountDialog(),
   );
   if (password == null || password.isEmpty || !context.mounted) return false;
+
+  try {
+    await beforeDelete?.call();
+  } catch (_) {}
 
   try {
     await apiClient.deleteAccount(password: password);

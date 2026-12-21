@@ -963,6 +963,8 @@ class SupabaseApiClient implements ApiClient {
     required String weekStartYmd,
     required String locationName,
     required String shiftTypeFilter,
+    bool allLocations = false,
+    String? onlyUserId,
   }) async {
     final startParts = weekStartYmd.split('-');
     if (startParts.length != 3) {
@@ -985,9 +987,14 @@ class SupabaseApiClient implements ApiClient {
             'id,date,shift_type,location,start_time,end_time,user_id,task',
           )
           .gte('date', startStr)
-          .lte('date', endStr)
-          .eq('location', locationName);
-      if (shiftTypeFilter != 'all') {
+          .lte('date', endStr);
+      if (!allLocations) {
+        query = query.eq('location', locationName);
+      }
+      if (onlyUserId != null && onlyUserId.isNotEmpty) {
+        query = query.eq('user_id', onlyUserId);
+      }
+      if (!allLocations && shiftTypeFilter != 'all') {
         query = query.eq('shift_type', shiftTypeFilter);
       }
       rotaRows = await query;

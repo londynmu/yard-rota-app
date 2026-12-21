@@ -58,7 +58,9 @@ class _BreaksPanelState extends State<BreaksPanel> with WidgetsBindingObserver {
   Object? _error;
 
   /// Live clock for countdowns — listeners rebuild without a full panel setState.
-  final ValueNotifier<DateTime> _nowNotifier = ValueNotifier(DateTime.now());
+  final ValueNotifier<DateTime> _nowNotifier = ValueNotifier(
+    BreakWindowLogic.yardWallClock(),
+  );
   String _windowKey = '';
   Timer? _minuteTimer;
 
@@ -91,13 +93,13 @@ class _BreaksPanelState extends State<BreaksPanel> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _nowNotifier.value = DateTime.now();
+    _nowNotifier.value = BreakWindowLogic.yardWallClock();
     _windowKey = _epochKey(_nowNotifier.value);
     _load();
     // Tick every second for live countdowns; only setState when membership changes.
     _minuteTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
-      final now = DateTime.now();
+      final now = BreakWindowLogic.yardWallClock();
       final nextKey = _epochKey(now);
       if (nextKey != _windowKey) {
         _windowKey = nextKey;
@@ -109,11 +111,13 @@ class _BreaksPanelState extends State<BreaksPanel> with WidgetsBindingObserver {
         breaks: _breaks,
         now: _nowNotifier.value,
         filters: _filters,
+        alwaysIncludeUserId: widget.session.userId,
       );
       final after = BreakWindowLogic.visibleBreaks(
         breaks: _breaks,
         now: now,
         filters: _filters,
+        alwaysIncludeUserId: widget.session.userId,
       );
       _nowNotifier.value = now;
       if (!_sameVisibleKeys(before, after)) {
@@ -133,7 +137,7 @@ class _BreaksPanelState extends State<BreaksPanel> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      final now = DateTime.now();
+      final now = BreakWindowLogic.yardWallClock();
       final nextKey = _epochKey(now);
       _nowNotifier.value = now;
       if (nextKey != _windowKey) {
@@ -173,7 +177,7 @@ class _BreaksPanelState extends State<BreaksPanel> with WidgetsBindingObserver {
     });
     try {
       final results = await Future.wait<Object>([
-        widget.repository.loadBreaks(),
+        widget.repository.loadBreaks(now: BreakWindowLogic.yardWallClock()),
         widget.repository.loadActiveLocations().catchError(
           (_) => const <String>[],
         ),
@@ -282,6 +286,7 @@ class _BreaksPanelState extends State<BreaksPanel> with WidgetsBindingObserver {
           breaks: _breaks,
           now: now,
           filters: _filters,
+          alwaysIncludeUserId: widget.session.userId,
         );
         final groups = _groupBreaksByTime(visible);
 

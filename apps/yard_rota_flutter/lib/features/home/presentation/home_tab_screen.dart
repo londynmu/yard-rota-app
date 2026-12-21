@@ -37,6 +37,7 @@ class HomeTabScreen extends StatefulWidget {
     this.stageOneRepository,
     this.myRotaRepository,
     this.onOpenMyRota,
+    this.onOpenPushTarget,
   });
 
   final UserSession session;
@@ -49,6 +50,7 @@ class HomeTabScreen extends StatefulWidget {
   final StageOneRepository? stageOneRepository;
   final MyRotaRepository? myRotaRepository;
   final VoidCallback? onOpenMyRota;
+  final void Function(String type, Map<String, String> data)? onOpenPushTarget;
 
   @override
   State<HomeTabScreen> createState() => HomeTabScreenState();
@@ -155,6 +157,23 @@ class HomeTabScreenState extends State<HomeTabScreen>
           session: widget.session,
           lightHomeWallpaper: widget.lightHomeWallpaper,
           darkHomeWallpaper: widget.darkHomeWallpaper,
+          onOpenNotification: (item) {
+            final open = widget.onOpenPushTarget;
+            if (open != null) {
+              open(item.type, <String, String>{
+                'type': item.type,
+                'week_start': item.metadata['week_start']?.toString() ?? '',
+              });
+              return;
+            }
+            if (item.type == 'break_reminder') {
+              showBreaks();
+            } else if (item.type == 'precheck_reminder') {
+              widget.onOpenPreCheck();
+            } else if (item.type == 'rota_assignment_digest') {
+              widget.onOpenMyRota?.call();
+            }
+          },
         ),
       ),
     );

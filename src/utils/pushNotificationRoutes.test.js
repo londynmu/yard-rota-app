@@ -8,16 +8,16 @@ import {
 
 describe('pathForPushNotificationType', () => {
   it('routes break reminders to breaks', () => {
-    expect(pathForPushNotificationType(PUSH_TYPE_BREAK_REMINDER)).toBe('/brakes');
+    expect(pathForPushNotificationType(PUSH_TYPE_BREAK_REMINDER)).toBe('/calendar');
   });
 
   it('routes precheck / unfinished task nudges to precheck', () => {
     expect(pathForPushNotificationType(PUSH_TYPE_PRECHECK_REMINDER)).toBe('/precheck');
   });
 
-  it('routes rota digests to the notifications center', () => {
+  it('routes rota digests to My Rota', () => {
     expect(pathForPushNotificationType(PUSH_TYPE_ROTA_ASSIGNMENT_DIGEST)).toBe(
-      '/notifications',
+      '/my-rota',
     );
   });
 

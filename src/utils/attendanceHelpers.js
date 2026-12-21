@@ -1,6 +1,7 @@
 /**
  * Build a stable key for person + rota date + shift type.
- * Breaks are hidden only when attendance matches the same key.
+ * Breaks are hidden only when a true absence matches the same key.
+ * Late still works the shift, so it does not hide the break.
  */
 export function absentShiftKey(userId, date, shiftType) {
   return `${userId}|${date}|${shiftType}`;
@@ -43,7 +44,7 @@ export async function getAbsentShiftKeysForDates(supabase, dateStrings) {
 
   const { data: attendanceData, error: attendanceError } = await supabase
     .from('attendance')
-    .select('scheduled_rota_id')
+    .select('scheduled_rota_id, status')
     .in('scheduled_rota_id', rotaIds);
 
   if (attendanceError) {
@@ -51,8 +52,10 @@ export async function getAbsentShiftKeysForDates(supabase, dateStrings) {
     throw attendanceError;
   }
 
+  const absentStatuses = new Set(['no_show', 'sick', 'other']);
   const absentKeys = new Set();
   (attendanceData || []).forEach((row) => {
+    if (!absentStatuses.has(row.status)) return;
     const key = rotaIdToKey.get(row.scheduled_rota_id);
     if (key) absentKeys.add(key);
   });

@@ -162,6 +162,8 @@ class _FakeApiClient extends MockApiClient {
     required String weekStartYmd,
     required String locationName,
     required String shiftTypeFilter,
+    bool allLocations = false,
+    String? onlyUserId,
   }) async => MyRotaWeekData(
     slotsByDateYmd: const {},
     attendanceBySlotId: const {},

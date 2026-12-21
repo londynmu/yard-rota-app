@@ -13,11 +13,11 @@ export const PUSH_TYPE_ROTA_ASSIGNMENT_DIGEST = 'rota_assignment_digest';
 export function pathForPushNotificationType(type) {
   switch (type) {
     case PUSH_TYPE_BREAK_REMINDER:
-      return '/brakes';
+      return '/calendar';
     case PUSH_TYPE_PRECHECK_REMINDER:
       return '/precheck';
     case PUSH_TYPE_ROTA_ASSIGNMENT_DIGEST:
-      return '/notifications';
+      return '/my-rota';
     default:
       return null;
   }

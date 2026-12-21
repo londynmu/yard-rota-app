@@ -476,7 +476,34 @@ class StageTwoRepository {
     required String assignmentRowId,
   }) async {
     requireAdmin(session);
+    final row = await _client
+        .from('scheduled_rota')
+        .select('user_id,date,shift_type,location')
+        .eq('id', assignmentRowId)
+        .maybeSingle();
     await _client.from('scheduled_rota').delete().eq('id', assignmentRowId);
+    final userId = row?['user_id']?.toString();
+    final date = row?['date']?.toString();
+    final shiftType = row?['shift_type']?.toString();
+    final location = row?['location']?.toString();
+    if (userId == null ||
+        userId.isEmpty ||
+        date == null ||
+        date.isEmpty ||
+        shiftType == null ||
+        shiftType.isEmpty) {
+      return;
+    }
+    var breaks = _client
+        .from('scheduled_breaks')
+        .delete()
+        .eq('user_id', userId)
+        .eq('date', date)
+        .eq('shift_type', shiftType);
+    if (location != null && location.isNotEmpty) {
+      breaks = breaks.eq('location', location);
+    }
+    await breaks;
   }
 
   Future<void> copyPrevious({

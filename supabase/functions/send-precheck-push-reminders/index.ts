@@ -8,10 +8,10 @@ import {
   loadFirebaseServiceAccount,
   sendFcmMessage,
 } from "../_shared/fcm.ts";
-import { recordPushInboxRow } from "../_shared/pushInbox.ts";
+import { ensurePushInboxRow } from "../_shared/pushInbox.ts";
 import { dedupePushTargetsByIdempotencyKey } from "../_shared/pushTargetDedupe.ts";
 
-const MAX_SENDS_PER_RUN = 50;
+const MAX_SENDS_PER_RUN = 500;
 
 type TargetRow = {
   user_id: string;
@@ -19,7 +19,7 @@ type TargetRow = {
   first_name: string;
   start_time: string;
   idempotency_key: string;
-  fcm_token: string;
+  fcm_token: string | null;
 };
 
 serve(async (req) => {
@@ -76,7 +76,7 @@ serve(async (req) => {
   for (const row of targets) {
     const title = "Yard Rota";
     const body = "Please complete your pre-shift check.";
-    let delivered = false;
+    let delivered = row.fcm_tokens.length === 0;
     let lastError = "";
 
     // Deliver to every device token (Android + iOS), not only the first success.
@@ -110,16 +110,6 @@ serve(async (req) => {
 
     if (delivered) {
       sent += 1;
-      await recordPushInboxRow(admin, {
-        type: "precheck_reminder",
-        recipientId: row.user_id,
-        title,
-        message: body,
-        metadata: {
-          idempotency_key: row.idempotency_key,
-          rota_id: row.rota_id,
-        },
-      });
       await admin.from("precheck_push_sends").upsert(
         {
           user_id: row.user_id,
@@ -129,6 +119,21 @@ serve(async (req) => {
         },
         { onConflict: "idempotency_key" },
       );
+      const inbox = await ensurePushInboxRow(admin, {
+        type: "precheck_reminder",
+        recipientId: row.user_id,
+        title,
+        message: body,
+        metadata: {
+          idempotency_key: row.idempotency_key,
+          rota_id: row.rota_id,
+        },
+      });
+      if (!inbox.ok) {
+        console.error("[precheck-push] inbox write failed", inbox.error, {
+          key: row.idempotency_key,
+        });
+      }
       continue;
     }
 
@@ -143,6 +148,30 @@ serve(async (req) => {
       },
       { onConflict: "idempotency_key" },
     );
+  }
+
+  const since = new Date(Date.now() - 12 * 60 * 60 * 1000).toISOString();
+  const { data: sentRows } = await admin
+    .from("precheck_push_sends")
+    .select("user_id,rota_id,idempotency_key")
+    .eq("status", "sent")
+    .gte("created_at", since);
+  for (const row of sentRows || []) {
+    const inbox = await ensurePushInboxRow(admin, {
+      type: "precheck_reminder",
+      recipientId: String(row.user_id),
+      title: "Yard Rota",
+      message: "Please complete your pre-shift check.",
+      metadata: {
+        idempotency_key: row.idempotency_key,
+        rota_id: row.rota_id,
+      },
+    });
+    if (!inbox.ok) {
+      console.error("[precheck-push] inbox retry failed", inbox.error, {
+        key: row.idempotency_key,
+      });
+    }
   }
 
   return new Response(

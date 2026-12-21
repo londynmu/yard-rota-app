@@ -21,12 +21,14 @@ class NotificationsScreen extends StatefulWidget {
     required this.session,
     required this.lightHomeWallpaper,
     required this.darkHomeWallpaper,
+    this.onOpenNotification,
   });
 
   final StageOneRepository repository;
   final UserSession session;
   final LightHomeWallpaper lightHomeWallpaper;
   final DarkHomeWallpaper darkHomeWallpaper;
+  final void Function(StageOneNotification item)? onOpenNotification;
 
   @override
   State<NotificationsScreen> createState() => _NotificationsScreenState();
@@ -74,6 +76,26 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         'Notifications could not be loaded. Please retry.',
       );
     }
+  }
+
+  Future<void> _openItem(StageOneNotification item) async {
+    if (!item.isRead) {
+      try {
+        await widget.repository.markNotificationsRead([item.id]);
+        if (mounted) {
+          setState(() {
+            _notifications = [
+              for (final row in _notifications ?? const <StageOneNotification>[])
+                if (row.id == item.id) row.copyWith(isRead: true) else row,
+            ];
+          });
+        }
+      } catch (_) {}
+    }
+    final open = widget.onOpenNotification;
+    if (open == null || !mounted) return;
+    Navigator.of(context).pop();
+    open(item);
   }
 
   Future<void> _markAllRead() async {
@@ -379,7 +401,10 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                         const SizedBox(height: AppSpacing.sm),
                         for (var i = 0; i < notifications.length; i++) ...[
                           if (i > 0) const SizedBox(height: AppSpacing.sm),
-                          _NotificationCard(item: notifications[i]),
+                          _NotificationCard(
+                            item: notifications[i],
+                            onOpen: () => _openItem(notifications[i]),
+                          ),
                         ],
                       ] else if (!_isAdmin || showAdminEmpty)
                         const _EmptyNotificationsCard(),
@@ -600,9 +625,10 @@ class _EmptyNotificationsCard extends StatelessWidget {
 }
 
 class _NotificationCard extends StatelessWidget {
-  const _NotificationCard({required this.item});
+  const _NotificationCard({required this.item, required this.onOpen});
 
   final StageOneNotification item;
+  final VoidCallback onOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -625,7 +651,9 @@ class _NotificationCard extends StatelessWidget {
         colors.bgElevated,
       ),
       borderColor: border,
-      child: Padding(
+      child: InkWell(
+        onTap: onOpen,
+        child: Padding(
         padding: const EdgeInsets.symmetric(
           horizontal: AppSpacing.md,
           vertical: AppSpacing.sm,
@@ -698,6 +726,7 @@ class _NotificationCard extends StatelessWidget {
               ),
             ),
           ],
+        ),
         ),
       ),
     );

@@ -8,6 +8,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/local_db/app_local_database.dart';
 import '../../../core/network/network_policy.dart';
 import '../../../core/network/precheck_image_urls.dart';
+import '../../breaks/domain/break_models.dart';
 import '../domain/pre_check_models.dart';
 
 bool isLikelyNetworkError(Object error) {
@@ -43,7 +44,7 @@ class PreCheckRepository {
     required String userId,
     DateTime? now,
   }) async {
-    final instant = now ?? DateTime.now();
+    final instant = now ?? BreakWindowLogic.yardWallClock();
     final today = preCheckDateToYmd(instant);
     final yesterday = preCheckDateToYmd(
       instant.subtract(const Duration(days: 1)),

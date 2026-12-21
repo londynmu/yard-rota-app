@@ -4,7 +4,7 @@ import { Capacitor } from '@capacitor/core';
 import { supabase } from '../lib/supabaseClient';
 import { useAuth } from '../lib/AuthContext';
 import { safeAutoReload } from '../lib/reloadGuard';
-import { toLocalYmd } from '../utils/operationalDay';
+import { londonWallDate, toLocalYmd } from '../utils/operationalDay';
 
 import useNetworkStatus from '../lib/useNetworkStatus';
 import TugSelector from '../components/PreCheck/TugSelector';
@@ -64,7 +64,7 @@ export const clearFormState = () => safeSessionStorage.removeItem(FORM_STATE_KEY
 // ─── Shift Window Logic ───
 // Calculates the time window for the current shift based on scheduled_rota data.
 // Returns { start: Date, end: Date } or null.
-export function getShiftWindow(shifts, now = new Date()) {
+export function getShiftWindow(shifts, now = londonWallDate()) {
   if (!shifts || shifts.length === 0) return null;
 
   for (const shift of shifts) {
@@ -244,9 +244,12 @@ export default function PreCheckPage() {
       setLoading(true);
     }
     try {
-      const now = new Date();
-      const today = toLocalYmd(now);
-      const yesterday = toLocalYmd(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
+      const instant = new Date();
+      const now = londonWallDate(instant);
+      const today = toLocalYmd(instant);
+      const [year, month, day] = today.split('-').map(Number);
+      const yesterdayDate = new Date(Date.UTC(year, month - 1, day - 1));
+      const yesterday = yesterdayDate.toISOString().slice(0, 10);
 
       // 1. Get user's shifts (today + yesterday for night shifts)
       const { data: shifts } = await supabase

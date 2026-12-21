@@ -126,6 +126,67 @@ void main() {
       expect(visible.where((e) => e.isActive), hasLength(1));
     });
 
+    test('unfinished afternoon break stays visible after 17:00', () {
+      final now = DateTime(2026, 11, 23, 18, 10);
+      final visible = BreakWindowLogic.visibleBreaks(
+        now: now,
+        filters: const BreakFilters(location: 'Rugby'),
+        breaks: const [
+          ScheduledBreak(
+            id: 'aft',
+            userId: 'u1',
+            dateYmd: '2026-11-23',
+            startTime: '18:00',
+            durationMinutes: 60,
+            shift: BreakShift.afternoon,
+            firstName: 'Alice',
+            lastName: 'A',
+            location: 'Rugby',
+          ),
+          ScheduledBreak(
+            id: 'day',
+            userId: 'u2',
+            dateYmd: '2026-11-23',
+            startTime: '16:00',
+            durationMinutes: 30,
+            shift: BreakShift.day,
+            firstName: 'Bob',
+            lastName: 'B',
+            location: 'Rugby',
+          ),
+        ],
+      );
+      expect(visible.map((e) => e.breakItem.id), ['aft']);
+    });
+
+    test('own break stays visible when the team shift filter hides it', () {
+      final now = DateTime(2026, 11, 23, 10, 5);
+      final visible = BreakWindowLogic.visibleBreaks(
+        now: now,
+        filters: const BreakFilters(
+          location: 'Rugby',
+          day: false,
+          afternoon: false,
+          night: true,
+        ),
+        alwaysIncludeUserId: 'me',
+        breaks: const [
+          ScheduledBreak(
+            id: 'mine',
+            userId: 'me',
+            dateYmd: '2026-11-23',
+            startTime: '10:00',
+            durationMinutes: 15,
+            shift: BreakShift.day,
+            firstName: 'Me',
+            lastName: 'Self',
+            location: 'NRC',
+          ),
+        ],
+      );
+      expect(visible.map((e) => e.breakItem.id), ['mine']);
+    });
+
     test('location match is case-insensitive', () {
       final now = DateTime(2026, 11, 23, 10, 5);
       final visible = BreakWindowLogic.visibleBreaks(

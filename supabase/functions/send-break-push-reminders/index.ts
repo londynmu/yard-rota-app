@@ -8,10 +8,12 @@ import {
   loadFirebaseServiceAccount,
   sendFcmMessage,
 } from "../_shared/fcm.ts";
-import { recordPushInboxRow } from "../_shared/pushInbox.ts";
+import { ensurePushInboxRow } from "../_shared/pushInbox.ts";
 import { dedupePushTargetsByIdempotencyKey } from "../_shared/pushTargetDedupe.ts";
 
-const MAX_SENDS_PER_RUN = 50;
+// One minute can hold more than 50 due reminders. Dropping the rest skips
+// a T-10 / T-5 that will not come back after the two-minute window.
+const MAX_SENDS_PER_RUN = 500;
 
 type TargetRow = {
   break_id: string;
@@ -20,8 +22,18 @@ type TargetRow = {
   wall_start: string;
   start_hm: string;
   idempotency_key: string;
-  fcm_token: string;
+  fcm_token: string | null;
 };
+
+function addMinutesHm(hm: string, minutes: number): string {
+  const match = /^(\d{2}):(\d{2})$/.exec(hm);
+  if (!match) return hm;
+  const total = Number(match[1]) * 60 + Number(match[2]) + minutes;
+  const wrapped = ((total % (24 * 60)) + 24 * 60) % (24 * 60);
+  const hour = String(Math.floor(wrapped / 60)).padStart(2, "0");
+  const minute = String(wrapped % 60).padStart(2, "0");
+  return `${hour}:${minute}`;
+}
 
 function breakBody(kind: string, hm: string): string {
   if (kind === "t5_end") {
@@ -91,7 +103,7 @@ serve(async (req) => {
   for (const row of targets) {
     const title = "Yard Rota";
     const body = breakBody(row.kind, row.start_hm);
-    let delivered = false;
+    let delivered = row.fcm_tokens.length === 0;
     let lastError = "";
 
     // Send to every registered device (Android + iOS). Do not stop after the
@@ -137,7 +149,17 @@ serve(async (req) => {
 
     if (delivered) {
       sent += 1;
-      await recordPushInboxRow(admin, {
+      await admin.from("break_push_sends").upsert(
+        {
+          user_id: row.user_id,
+          break_id: row.break_id,
+          kind: row.kind,
+          status: "sent",
+          idempotency_key: row.idempotency_key,
+        },
+        { onConflict: "idempotency_key" },
+      );
+      const inbox = await ensurePushInboxRow(admin, {
         type: "break_reminder",
         recipientId: row.user_id,
         title,
@@ -149,16 +171,11 @@ serve(async (req) => {
           start_hm: row.start_hm,
         },
       });
-      await admin.from("break_push_sends").upsert(
-        {
-          user_id: row.user_id,
-          break_id: row.break_id,
-          kind: row.kind,
-          status: "sent",
-          idempotency_key: row.idempotency_key,
-        },
-        { onConflict: "idempotency_key" },
-      );
+      if (!inbox.ok) {
+        console.error("[break-push] inbox write failed", inbox.error, {
+          key: row.idempotency_key,
+        });
+      }
       continue;
     }
 
@@ -174,6 +191,41 @@ serve(async (req) => {
       },
       { onConflict: "idempotency_key" },
     );
+  }
+
+  const since = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
+  const { data: sentRows } = await admin
+    .from("break_push_sends")
+    .select("user_id,break_id,kind,idempotency_key")
+    .eq("status", "sent")
+    .gte("created_at", since);
+  for (const row of sentRows || []) {
+    const kind = String(row.kind || "");
+    const { data: breakRow } = await admin
+      .from("scheduled_breaks")
+      .select("break_start_time,break_duration_minutes")
+      .eq("id", row.break_id)
+      .maybeSingle();
+    const startHm = String(breakRow?.break_start_time || "").slice(0, 5);
+    const duration = Number(breakRow?.break_duration_minutes || 30);
+    const endHm = addMinutesHm(startHm, duration);
+    const body = breakBody(kind, kind === "t5_end" ? endHm : startHm);
+    const inbox = await ensurePushInboxRow(admin, {
+      type: "break_reminder",
+      recipientId: String(row.user_id),
+      title: "Yard Rota",
+      message: body,
+      metadata: {
+        idempotency_key: row.idempotency_key,
+        kind,
+        break_id: row.break_id,
+      },
+    });
+    if (!inbox.ok) {
+      console.error("[break-push] inbox retry failed", inbox.error, {
+        key: row.idempotency_key,
+      });
+    }
   }
 
   return new Response(

@@ -9,6 +9,7 @@ import '../../../core/theme/app_tokens.dart';
 import '../../../core/theme/theme_extensions.dart';
 import '../../../core/ui/app_card.dart';
 import '../../../core/ui/app_toast.dart';
+import '../../breaks/domain/break_models.dart';
 import '../../stage_two/data/stage_two_repository.dart';
 import '../data/transport_dashboard_repository.dart';
 import '../domain/tm_break_now.dart';
@@ -137,7 +138,7 @@ class _TransportBreaksLiveScreenState extends State<TransportBreaksLiveScreen> {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    final clockNow = DateTime.now();
+    final clockNow = BreakWindowLogic.yardWallClock();
     final board = tmBuildLiveBreakBoardView(now: _now, upcoming: _upcoming);
 
     final body = RefreshIndicator(

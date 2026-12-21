@@ -14,13 +14,13 @@ describe('rotaAssignmentPush', () => {
 
   it('formats singular and plural Friday week digest bodies', () => {
     expect(formatRotaAssignmentDigestBody(1)).toBe(
-      'Your rota for next week is ready. Open My Rota to check.',
+      'Your rota for next week is ready. Open My Rota.',
     );
     expect(formatRotaAssignmentDigestBody(0)).toBe(
-      'Your rota for next week is ready. Open My Rota to check.',
+      'Your rota for next week is ready. Open My Rota.',
     );
-    expect(formatRotaAssignmentDigestBody(3)).toBe(
-      'Your rota for next week is ready (3 shifts). Open My Rota to check.',
+    expect(formatRotaAssignmentDigestBody(3, ['2026-12-26', '2026-12-28', '2026-12-26'])).toBe(
+      'Your rota for next week is ready (3 shifts: Sat, Mon). Open My Rota.',
     );
   });
 

@@ -217,8 +217,11 @@ export default function NotificationsPage() {
         console.error(err);
       }
     }
-    // Rota digests already land on this page — keep details visible.
-    if (path === '/notifications') return;
+    if (path === '/my-rota') {
+      const week = item?.metadata?.week_start;
+      navigate(week ? `/my-rota?week=${week}&mine=1` : '/my-rota?mine=1');
+      return;
+    }
     navigate(path);
   };
 
