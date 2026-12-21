@@ -11,14 +11,14 @@ export function dedupePushTargetsByIdempotencyKey(rows) {
   for (const row of rows || []) {
     const key = String(row?.idempotency_key || '');
     const token = String(row?.fcm_token || '');
-    if (!key || !token) continue;
+    if (!key) continue;
     const existing = byKey.get(key);
     if (!existing) {
       const { fcm_token: _drop, ...rest } = row;
-      byKey.set(key, { ...rest, fcm_tokens: [token] });
+      byKey.set(key, { ...rest, fcm_tokens: token ? [token] : [] });
       continue;
     }
-    if (!existing.fcm_tokens.includes(token)) {
+    if (token && !existing.fcm_tokens.includes(token)) {
       existing.fcm_tokens.push(token);
     }
   }

@@ -8,6 +8,8 @@ import PropTypes from 'prop-types';
 import { createPortal } from 'react-dom';
 import AttendanceStatusModal from '../components/Attendance/AttendanceStatusModal';
 import { attendanceLabel, shouldUnassignAfterAttendance } from '../utils/attendanceStatus';
+import { releaseAssignedBreaks } from '../utils/releaseAssignedBreaks';
+import { londonWallDate } from '../utils/operationalDay';
 import { useToast } from '../components/ui/ToastContext';
 import { Sun, Moon, Cloud, X, AlertCircle, RefreshCw, MapPin, ChevronDown } from 'lucide-react';
 import { safeLocalStorage } from '../utils/safeStorage';
@@ -142,12 +144,13 @@ const WeeklyRotaPage = () => {
   const { isAdmin } = useNotifications();
   const toast = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
-  const [weekStart, setWeekStart] = useState(getWeekStart(new Date()));
+  const [weekStart, setWeekStart] = useState(() => getWeekStart(londonWallDate()));
   const [dailyRotaData, setDailyRotaData] = useState({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [expandedDayMobile, setExpandedDayMobile] = useState(null);
   const [selectedLocation, setSelectedLocation] = useState('Rugby');
+  const [digestMineOnly, setDigestMineOnly] = useState(false);
   const [selectedShiftType, setSelectedShiftType] = useState(() => {
     const savedShift = safeLocalStorage.getItem('weekly_rota_shift_type');
     return savedShift || 'all';
@@ -241,6 +244,18 @@ const WeeklyRotaPage = () => {
     const timer = setTimeout(scrollToTarget, 360);
     return () => clearTimeout(timer);
   }, [expandedDayMobile]);
+
+  useEffect(() => {
+    const week = searchParams.get('week');
+    const mine = searchParams.get('mine') === '1';
+    setDigestMineOnly(mine);
+    if (week && /^\d{4}-\d{2}-\d{2}$/.test(week)) {
+      setWeekStart(getWeekStart(parseISO(week)));
+    }
+    if (mine) {
+      setSelectedShiftType('all');
+    }
+  }, [searchParams]);
 
   // Deep-link from rota planner when silent remove is blocked (<12h / active shift)
   useEffect(() => {
@@ -439,11 +454,16 @@ const WeeklyRotaPage = () => {
             task
           `)
           .gte('date', start)
-          .lte('date', end)
-          .eq('location', selectedLocation);
+          .lte('date', end);
+
+        if (!digestMineOnly) {
+          query = query.eq('location', selectedLocation);
+        } else if (user?.id) {
+          query = query.eq('user_id', user.id);
+        }
 
         // Add shift type filter if not 'all'
-        if (selectedShiftType !== 'all') {
+        if (!digestMineOnly && selectedShiftType !== 'all') {
           query = query.eq('shift_type', selectedShiftType);
         }
 
@@ -535,7 +555,7 @@ const WeeklyRotaPage = () => {
     };
 
     fetchFullRota();
-  }, [weekStart, user, selectedLocation, selectedShiftType, sortSlots, isAdmin]);
+  }, [weekStart, user, selectedLocation, selectedShiftType, sortSlots, isAdmin, digestMineOnly]);
 
   // Format time from HH:MM:SS to HH:MM - memoized
   const fmtTime = useCallback((t) => (t ? t.slice(0, 5) : ''), []);
@@ -543,7 +563,7 @@ const WeeklyRotaPage = () => {
   const yourShiftDays = useMemo(() => {
     if (!user?.id) return [];
     const todayYmd = format(new Date(), 'yyyy-MM-dd');
-    const currentWeekStartYmd = format(getWeekStart(new Date()), 'yyyy-MM-dd');
+    const currentWeekStartYmd = format(getWeekStart(londonWallDate()), 'yyyy-MM-dd');
     const viewingCurrentWeek = format(weekStart, 'yyyy-MM-dd') === currentWeekStartYmd;
     const days = [];
     for (let index = 0; index < 7; index += 1) {
@@ -585,12 +605,12 @@ const WeeklyRotaPage = () => {
   }, []);
 
   const handleCurrentWeek = useCallback(() => {
-    setWeekStart(getWeekStart(new Date()));
+    setWeekStart(getWeekStart(londonWallDate()));
     setShowWeekModal(false);
   }, []);
 
   const handleNextWeek = useCallback(() => {
-    setWeekStart(prev => addDays(prev, 7));
+    setWeekStart((prev) => addDays(prev, 7));
     setShowWeekModal(false);
   }, []);
 
@@ -681,6 +701,12 @@ const WeeklyRotaPage = () => {
             .eq('id', slotId)
             .eq('user_id', slot.user_id);
           if (unassignError) throw unassignError;
+          await releaseAssignedBreaks(supabase, {
+            userId: slot.user_id,
+            date: slot.date,
+            shiftType: slot.shift_type,
+            location: slot.location,
+          });
 
           setDailyRotaData((prev) => {
             const daySlots = prev[slot.date];
@@ -1076,12 +1102,12 @@ const WeeklyRotaPage = () => {
     : 'Night';
 
   const isViewingCurrentWeek =
-    format(weekStart, 'yyyy-MM-dd') === format(getWeekStart(new Date()), 'yyyy-MM-dd');
+    format(weekStart, 'yyyy-MM-dd') === format(getWeekStart(londonWallDate()), 'yyyy-MM-dd');
 
   const desktopFilterPortal = filterHost ? createPortal(
     <>
       {[
-        { label: 'Week', value: `Week ${getWeek(weekStart)}`, onClick: () => setShowWeekModal(true), expanded: showWeekModal },
+        { label: 'Week', value: `Week ${getWeek(weekStart, { weekStartsOn: 6 })}`, onClick: () => setShowWeekModal(true), expanded: showWeekModal },
         { label: 'Location', value: selectedLocation || 'Hub', onClick: () => setShowLocationModal(true), expanded: showLocationModal },
         { label: 'Shift', value: shiftFilterLabel, onClick: () => setShowShiftModal(true), expanded: showShiftModal },
       ].map((item) => (
@@ -1166,10 +1192,10 @@ const WeeklyRotaPage = () => {
               onClick={() => setShowWeekModal(true)}
               aria-haspopup="dialog"
               aria-expanded={showWeekModal}
-              aria-label={`Week ${getWeek(weekStart)}`}
+              aria-label={`Week ${getWeek(weekStart, { weekStartsOn: 6 })}`}
               className={FILTER_CHIP_WEEK}
             >
-              Week {getWeek(weekStart)}
+              Week {getWeek(weekStart, { weekStartsOn: 6 })}
             </button>
 
             <button

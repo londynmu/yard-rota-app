@@ -5,12 +5,21 @@ import {
   getNightStartYmd,
   getSuggestedBreakContext,
   isInNightWindow,
+  londonWallClock,
   resolveBreakManagerContext,
 } from './operationalDay';
 
+/** Instant whose Europe/London wall time is the given civil time. */
 function at(ymd, hour, minute = 0) {
-  const [y, m, d] = ymd.split('-').map(Number);
-  return new Date(y, m - 1, d, hour, minute, 0, 0);
+  const utcGuess = Date.parse(`${ymd}T00:00:00Z`) + (hour * 60 + minute) * 60000;
+  for (let deltaHours = -3; deltaHours <= 3; deltaHours += 1) {
+    const candidate = new Date(utcGuess + deltaHours * 3600000);
+    const clock = londonWallClock(candidate);
+    if (clock.ymd === ymd && clock.hour === hour && clock.minute === minute) {
+      return candidate;
+    }
+  }
+  throw new Error(`No London instant for ${ymd} ${hour}:${minute}`);
 }
 
 describe('operationalDay 07:00 threshold', () => {

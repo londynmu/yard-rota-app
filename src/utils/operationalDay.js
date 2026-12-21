@@ -1,13 +1,68 @@
-import { format, subDays, addDays } from 'date-fns';
-
 /** Day/afternoon window starts at 07:00; night ends at 07:00 next morning. */
 export const DAY_WINDOW_START_HOUR = 7;
 /** Night window starts at 17:00. */
 export const NIGHT_WINDOW_START_HOUR = 17;
 
-/** Local calendar date as YYYY-MM-DD (avoid toISOString UTC day shift around midnight). */
+const LONDON = 'Europe/London';
+
+/** Europe/London civil parts for an instant. Break windows follow the yard clock. */
+export function londonWallClock(now = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: LONDON,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(now);
+
+  const value = (type) => parts.find((part) => part.type === type)?.value ?? '';
+  const year = value('year');
+  const month = value('month');
+  const day = value('day');
+  return {
+    year: Number(year),
+    month: Number(month),
+    day: Number(day),
+    hour: Number(value('hour')),
+    minute: Number(value('minute')),
+    second: Number(value('second')),
+    ymd: `${year}-${month}-${day}`,
+  };
+}
+
+export function londonMinutes(now = new Date()) {
+  const clock = londonWallClock(now);
+  return clock.hour * 60 + clock.minute;
+}
+
+/**
+ * Date whose local fields equal the London wall clock.
+ * Use only to compare against slot times built with local Date fields.
+ */
+export function londonWallDate(now = new Date()) {
+  const clock = londonWallClock(now);
+  return new Date(
+    clock.year,
+    clock.month - 1,
+    clock.day,
+    clock.hour,
+    clock.minute,
+    clock.second,
+  );
+}
+
+function addDaysYmd(ymd, days) {
+  const [year, month, day] = ymd.split('-').map(Number);
+  const shifted = new Date(Date.UTC(year, month - 1, day + days));
+  return shifted.toISOString().slice(0, 10);
+}
+
+/** Yard calendar date as YYYY-MM-DD (Europe/London, not the device zone). */
 export function toLocalYmd(date = new Date()) {
-  return format(date, 'yyyy-MM-dd');
+  return londonWallClock(date).ymd;
 }
 
 /**
@@ -16,27 +71,26 @@ export function toLocalYmd(date = new Date()) {
  * so operational today sticks to the previous calendar day until 07:00.
  */
 export function getEffectiveTodayYmd(now = new Date()) {
-  return now.getHours() < DAY_WINDOW_START_HOUR
-    ? format(subDays(now, 1), 'yyyy-MM-dd')
-    : format(now, 'yyyy-MM-dd');
+  const clock = londonWallClock(now);
+  return clock.hour < DAY_WINDOW_START_HOUR ? addDaysYmd(clock.ymd, -1) : clock.ymd;
 }
 
 export function isInNightWindow(now = new Date()) {
-  const hour = now.getHours();
+  const hour = londonWallClock(now).hour;
   return hour >= NIGHT_WINDOW_START_HOUR || hour < DAY_WINDOW_START_HOUR;
 }
 
 /** Calendar date on which the current (or upcoming tonight) night cycle starts. */
 export function getNightStartYmd(now = new Date()) {
-  const today = toLocalYmd(now);
-  if (now.getHours() < DAY_WINDOW_START_HOUR) {
-    return format(subDays(now, 1), 'yyyy-MM-dd');
+  const clock = londonWallClock(now);
+  if (clock.hour < DAY_WINDOW_START_HOUR) {
+    return addDaysYmd(clock.ymd, -1);
   }
-  return today;
+  return clock.ymd;
 }
 
 export function getNightMorningYmd(now = new Date()) {
-  return format(addDays(new Date(`${getNightStartYmd(now)}T12:00:00`), 1), 'yyyy-MM-dd');
+  return addDaysYmd(getNightStartYmd(now), 1);
 }
 
 /**
@@ -46,14 +100,14 @@ export function getNightMorningYmd(now = new Date()) {
  * - <07:00 → Night + yesterday (open night cycle)
  */
 export function getSuggestedBreakContext(now = new Date()) {
-  const hour = now.getHours();
-  if (hour < DAY_WINDOW_START_HOUR) {
-    return { date: format(subDays(now, 1), 'yyyy-MM-dd'), shift: 'Night' };
+  const clock = londonWallClock(now);
+  if (clock.hour < DAY_WINDOW_START_HOUR) {
+    return { date: addDaysYmd(clock.ymd, -1), shift: 'Night' };
   }
-  if (hour >= NIGHT_WINDOW_START_HOUR) {
-    return { date: toLocalYmd(now), shift: 'Night' };
+  if (clock.hour >= NIGHT_WINDOW_START_HOUR) {
+    return { date: clock.ymd, shift: 'Night' };
   }
-  return { date: toLocalYmd(now), shift: 'Day' };
+  return { date: clock.ymd, shift: 'Day' };
 }
 
 /**
@@ -63,7 +117,7 @@ export function getSuggestedBreakContext(now = new Date()) {
  */
 export function resolveBreakManagerContext(savedDate, savedShift, now = new Date()) {
   const suggested = getSuggestedBreakContext(now);
-  const hour = now.getHours();
+  const hour = londonWallClock(now).hour;
   const inDayWindow =
     hour >= DAY_WINDOW_START_HOUR && hour < NIGHT_WINDOW_START_HOUR;
 

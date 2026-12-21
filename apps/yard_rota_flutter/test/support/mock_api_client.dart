@@ -291,6 +291,8 @@ class MockApiClient implements ApiClient {
     required String weekStartYmd,
     required String locationName,
     required String shiftTypeFilter,
+    bool allLocations = false,
+    String? onlyUserId,
   }) async {
     await Future<void>.delayed(const Duration(milliseconds: 200));
     final start = DateTime.tryParse(weekStartYmd) ?? DateTime.now();

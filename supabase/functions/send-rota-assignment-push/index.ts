@@ -7,17 +7,186 @@ import { requireAdminOrCron } from "../_shared/requireAdminOrCron.ts";
 import {
   loadFirebaseServiceAccount,
   sendFcmMessage,
+  type ServiceAccount,
 } from "../_shared/fcm.ts";
 import {
   formatRotaAssignmentDigestBody,
+  formatRotaDigestInboxMessage,
   groupRotaAssignmentPushTargets,
   mapRotaShiftDetails,
   ROTA_ASSIGNMENT_PUSH_TYPE,
   type AssignmentPushRow,
 } from "../_shared/rotaAssignmentPush.ts";
-import { recordPushInboxRow } from "../_shared/pushInbox.ts";
+import { ensurePushInboxRow } from "../_shared/pushInbox.ts";
 
-const MAX_USERS_PER_RUN = 50;
+const MAX_USERS_PER_RUN = 500;
+
+function rosterFingerprint(
+  shifts: Array<{ id: string; date: string; location: string; shift_type: string }>,
+): string {
+  return shifts
+    .map((shift) => `${shift.id}|${shift.date}|${shift.location}|${shift.shift_type}`)
+    .sort()
+    .join(";");
+}
+
+function londonNextWeekStart(now = new Date()): string {
+  const london = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/London",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(now);
+  const tomorrow = addDaysYmd(london, 1);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(tomorrow);
+  if (!match) return tomorrow;
+  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+  const dow = date.getUTCDay();
+  const add = (6 - dow + 7) % 7;
+  return addDaysYmd(tomorrow, add);
+}
+
+async function sendRotaChangeNotices(
+  // deno-lint-ignore no-explicit-any
+  admin: any,
+  sa: ServiceAccount,
+  gateMode: string,
+): Promise<Response> {
+  const weekStart = londonNextWeekStart();
+  const weekEnd = addDaysYmd(weekStart, 6);
+  const digestKeyPrefix = `rota_digest:${weekStart}:`;
+  const { data: sentDigests, error } = await admin
+    .from("rota_assignment_push_sends")
+    .select("user_id,idempotency_key,scheduled_rota_id")
+    .eq("status", "sent")
+    .like("idempotency_key", `${digestKeyPrefix}%`);
+  if (error) {
+    return new Response(JSON.stringify({ error: error.message }), {
+      status: 500,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
+
+  let sent = 0;
+  let skipped = 0;
+  for (const row of sentDigests || []) {
+    const userId = String(row.user_id);
+    const { data: inboxRows } = await admin
+      .from("notifications")
+      .select("metadata")
+      .eq("recipient_id", userId)
+      .eq("type", ROTA_ASSIGNMENT_PUSH_TYPE)
+      .contains("metadata", { idempotency_key: `${digestKeyPrefix}${userId}` })
+      .limit(1);
+    const previous = String(inboxRows?.[0]?.metadata?.roster || "");
+    if (!previous) {
+      skipped += 1;
+      continue;
+    }
+    const { data: slotRows } = await admin
+      .from("scheduled_rota")
+      .select("id,date,location,shift_type,start_time,end_time")
+      .eq("user_id", userId)
+      .gte("date", weekStart)
+      .lte("date", weekEnd);
+    const shifts = mapRotaShiftDetails(
+      (slotRows || []) as Array<Record<string, unknown>>,
+    );
+    const current = rosterFingerprint(shifts);
+    if (current === previous) {
+      skipped += 1;
+      continue;
+    }
+    const changeKey = `rota_change:${weekStart}:${userId}:${current}`;
+    const { data: already } = await admin
+      .from("rota_assignment_push_sends")
+      .select("id")
+      .eq("idempotency_key", changeKey)
+      .eq("status", "sent")
+      .limit(1);
+    if (already?.length) {
+      skipped += 1;
+      continue;
+    }
+
+    const { data: profile } = await admin
+      .from("profiles")
+      .select("push_opt_in")
+      .eq("id", userId)
+      .maybeSingle();
+    const { data: tokenRows } = await admin
+      .from("device_tokens")
+      .select("token")
+      .eq("user_id", userId);
+    const tokens = profile?.push_opt_in === false
+      ? []
+      : (tokenRows || []).map((item: { token: string }) => item.token).filter(Boolean);
+    const title = "Rota update";
+    const body = "Your rota for next week has changed. Open My Rota.";
+    let delivered = tokens.length === 0;
+    for (const token of tokens) {
+      const result = await sendFcmMessage({
+        sa,
+        token,
+        title,
+        body,
+        data: {
+          type: ROTA_ASSIGNMENT_PUSH_TYPE,
+          week_start: weekStart,
+        },
+      });
+      if (result.ok) delivered = true;
+      if (!result.ok && result.unregistered) {
+        await admin.from("device_tokens").delete().eq("token", token);
+      }
+    }
+    if (!delivered) continue;
+
+    await admin.from("rota_assignment_push_sends").upsert(
+      {
+        user_id: userId,
+        scheduled_rota_id: shifts[0]?.id || row.scheduled_rota_id,
+        status: "sent",
+        idempotency_key: changeKey,
+      },
+      { onConflict: "idempotency_key" },
+    );
+    const inbox = await ensurePushInboxRow(admin, {
+      type: ROTA_ASSIGNMENT_PUSH_TYPE,
+      recipientId: userId,
+      title,
+      message: body,
+      metadata: {
+        idempotency_key: changeKey,
+        week_start: weekStart,
+        scheduled_rota_ids: shifts.map((shift) => shift.id),
+        shifts,
+        roster: current,
+      },
+    });
+    if (!inbox.ok) {
+      console.error("[rota-change] inbox write failed", inbox.error, {
+        key: changeKey,
+      });
+    }
+    sent += 1;
+  }
+
+  return new Response(
+    JSON.stringify({ ok: true, mode: gateMode, change_mode: true, sent, skipped }),
+    {
+      status: 200,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    },
+  );
+}
+
+function addDaysYmd(ymd: string, days: number): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd);
+  if (!match) return ymd;
+  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]) + days));
+  return date.toISOString().slice(0, 10);
+}
 
 serve(async (req) => {
   if (req.method === "OPTIONS") {
@@ -55,6 +224,17 @@ serve(async (req) => {
   }
 
   const admin = createClient(supabaseUrl, serviceKey);
+  let mode = "digest";
+  try {
+    const payload = await req.json();
+    if (payload?.mode === "changes") mode = "changes";
+  } catch {
+    mode = "digest";
+  }
+  if (mode === "changes") {
+    return await sendRotaChangeNotices(admin, sa, gate.mode);
+  }
+
   const { data, error } = await admin.rpc("get_due_rota_assignment_push_targets");
   if (error) {
     return new Response(JSON.stringify({ error: error.message }), {
@@ -74,12 +254,35 @@ serve(async (req) => {
 
   for (const group of groups) {
     const title = "Rota update";
-    const body = formatRotaAssignmentDigestBody(group.count);
-    let delivered = false;
+    const weekEnd = addDaysYmd(group.week_start, 6);
+    const { data: slotRows } = await admin
+      .from("scheduled_rota")
+      .select("id,date,location,shift_type,start_time,end_time")
+      .eq("user_id", group.user_id)
+      .gte("date", group.week_start)
+      .lte("date", weekEnd)
+      .order("date", { ascending: true })
+      .order("start_time", { ascending: true });
+    const shifts = mapRotaShiftDetails(
+      (slotRows || []) as Array<Record<string, unknown>>,
+    );
+    const body = formatRotaAssignmentDigestBody(
+      shifts.length || group.count,
+      shifts.map((shift) => shift.date),
+    );
+    const inboxMessage = formatRotaDigestInboxMessage(shifts);
+    const { data: profile } = await admin
+      .from("profiles")
+      .select("push_opt_in")
+      .eq("id", group.user_id)
+      .maybeSingle();
+    const pushEnabled = profile?.push_opt_in !== false;
+    const tokens = pushEnabled ? group.fcm_tokens : [];
+    let delivered = tokens.length === 0;
     let lastError = "";
 
     // Deliver to every device token (Android + iOS), not only the first success.
-    for (const token of group.fcm_tokens) {
+    for (const token of tokens) {
       try {
         const result = await sendFcmMessage({
           sa,
@@ -89,6 +292,7 @@ serve(async (req) => {
           data: {
             type: ROTA_ASSIGNMENT_PUSH_TYPE,
             count: String(group.count),
+            week_start: group.week_start,
           },
         });
 
@@ -107,56 +311,95 @@ serve(async (req) => {
       }
     }
 
+    const weekKey = group.idempotency_keys[0] ||
+      `rota_digest:${group.week_start}:${group.user_id}`;
+    const anchorSlot = group.scheduled_rota_ids[0];
+
     if (delivered) {
       sent += 1;
-      const { data: slotRows } = await admin
-        .from("scheduled_rota")
-        .select("id,date,location,shift_type,start_time,end_time")
-        .in("id", group.scheduled_rota_ids);
-      const shifts = mapRotaShiftDetails(
-        (slotRows || []) as Array<Record<string, unknown>>,
+      await admin.from("rota_assignment_push_sends").upsert(
+        {
+          user_id: group.user_id,
+          scheduled_rota_id: anchorSlot,
+          status: "sent",
+          idempotency_key: weekKey,
+        },
+        { onConflict: "idempotency_key" },
       );
-      await recordPushInboxRow(admin, {
+      const inbox = await ensurePushInboxRow(admin, {
         type: ROTA_ASSIGNMENT_PUSH_TYPE,
         recipientId: group.user_id,
         title,
-        message: body,
+        message: inboxMessage,
         metadata: {
-          idempotency_keys: group.idempotency_keys,
-          scheduled_rota_ids: group.scheduled_rota_ids,
-          count: group.count,
+          idempotency_key: weekKey,
+          week_start: group.week_start,
+          scheduled_rota_ids: shifts.map((shift) => shift.id),
+          count: shifts.length || group.count,
           shifts,
+          roster: rosterFingerprint(shifts),
         },
       });
-      for (let i = 0; i < group.scheduled_rota_ids.length; i += 1) {
-        const scheduledRotaId = group.scheduled_rota_ids[i];
-        const idempotencyKey = group.idempotency_keys[i];
-        await admin.from("rota_assignment_push_sends").upsert(
-          {
-            user_id: group.user_id,
-            scheduled_rota_id: scheduledRotaId,
-            status: "sent",
-            idempotency_key: idempotencyKey,
-          },
-          { onConflict: "idempotency_key" },
-        );
-        slotsMarked += 1;
+      if (!inbox.ok) {
+        console.error("[rota-digest] inbox write failed", inbox.error, {
+          key: weekKey,
+        });
       }
+      slotsMarked += 1;
       continue;
     }
 
     failed += 1;
-    for (let i = 0; i < group.scheduled_rota_ids.length; i += 1) {
-      await admin.from("rota_assignment_push_sends").upsert(
-        {
-          user_id: group.user_id,
-          scheduled_rota_id: group.scheduled_rota_ids[i],
-          status: "failed",
-          idempotency_key: group.idempotency_keys[i],
-          error_message: lastError.slice(0, 500),
-        },
-        { onConflict: "idempotency_key" },
-      );
+    await admin.from("rota_assignment_push_sends").upsert(
+      {
+        user_id: group.user_id,
+        scheduled_rota_id: anchorSlot,
+        status: "failed",
+        idempotency_key: weekKey,
+        error_message: lastError.slice(0, 500),
+      },
+      { onConflict: "idempotency_key" },
+    );
+  }
+
+  const retryWeek = londonNextWeekStart();
+  const { data: sentDigests } = await admin
+    .from("rota_assignment_push_sends")
+    .select("user_id,idempotency_key")
+    .eq("status", "sent")
+    .like("idempotency_key", `rota_digest:${retryWeek}:%`);
+  for (const row of sentDigests || []) {
+    const key = String(row.idempotency_key || "");
+    const weekStart = key.split(":")[1] || "";
+    if (!weekStart) continue;
+    const weekEnd = addDaysYmd(weekStart, 6);
+    const { data: slotRows } = await admin
+      .from("scheduled_rota")
+      .select("id,date,location,shift_type,start_time,end_time")
+      .eq("user_id", row.user_id)
+      .gte("date", weekStart)
+      .lte("date", weekEnd)
+      .order("date", { ascending: true })
+      .order("start_time", { ascending: true });
+    const shifts = mapRotaShiftDetails(
+      (slotRows || []) as Array<Record<string, unknown>>,
+    );
+    const inbox = await ensurePushInboxRow(admin, {
+      type: ROTA_ASSIGNMENT_PUSH_TYPE,
+      recipientId: String(row.user_id),
+      title: "Rota update",
+      message: formatRotaDigestInboxMessage(shifts),
+      metadata: {
+        idempotency_key: key,
+        week_start: weekStart,
+        scheduled_rota_ids: shifts.map((shift) => shift.id),
+        count: shifts.length,
+        shifts,
+        roster: rosterFingerprint(shifts),
+      },
+    });
+    if (!inbox.ok) {
+      console.error("[rota-digest] inbox retry failed", inbox.error, { key });
     }
   }
 

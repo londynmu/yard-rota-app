@@ -30,12 +30,14 @@ describe('dedupePushTargetsByIdempotencyKey', () => {
     expect(out.find((r) => r.kind === 't5_end').fcm_tokens).toEqual(['tok-a']);
   });
 
-  it('skips empty keys and tokens', () => {
+  it('keeps a due row that has no device token', () => {
     expect(
       dedupePushTargetsByIdempotencyKey([
         { idempotency_key: '', fcm_token: 'x' },
-        { idempotency_key: 'k', fcm_token: '' },
+        { idempotency_key: 'k', fcm_token: '', user_id: 'u1' },
       ]),
-    ).toEqual([]);
+    ).toEqual([
+      { idempotency_key: 'k', user_id: 'u1', fcm_tokens: [] },
+    ]);
   });
 });

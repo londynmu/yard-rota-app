@@ -2,20 +2,45 @@
 
 export const ROTA_ASSIGNMENT_PUSH_TYPE = "rota_assignment_digest";
 
-/** Friday Sat→Fri week digest copy (own shifts only). */
-export function formatRotaAssignmentDigestBody(count: number): string {
+const WEEKDAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+function weekdayShort(ymd: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(ymd);
+  if (!match) return "";
+  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+  return WEEKDAY_SHORT[date.getUTCDay()] || "";
+}
+
+/** Short phone body. Full day lines stay in the inbox. */
+export function formatRotaAssignmentDigestBody(
+  count: number,
+  dates: string[] = [],
+): string {
   const n = Math.max(0, Number(count) || 0);
-  if (n <= 1) {
-    return "Your rota for next week is ready. Open My Rota to check.";
+  const days = [...new Set(dates.map(weekdayShort).filter(Boolean))];
+  const dayBit = days.length > 0 ? `: ${days.join(", ")}` : "";
+  if (n <= 1 && days.length === 0) {
+    return "Your rota for next week is ready. Open My Rota.";
   }
-  return `Your rota for next week is ready (${n} shifts). Open My Rota to check.`;
+  const shiftWord = n === 1 ? "shift" : "shifts";
+  return `Your rota for next week is ready (${n} ${shiftWord}${dayBit}). Open My Rota.`;
+}
+
+export function formatRotaDigestInboxMessage(
+  shifts: Array<{ label: string }>,
+): string {
+  if (!shifts.length) {
+    return "Your rota for next week is ready. Open My Rota.";
+  }
+  return shifts.map((shift) => shift.label).join("\n");
 }
 
 export type AssignmentPushRow = {
   user_id: string;
   scheduled_rota_id: string;
   idempotency_key: string;
-  fcm_token: string;
+  fcm_token: string | null;
+  week_start?: string | null;
 };
 
 export type AssignmentPushGroup = {
@@ -24,6 +49,7 @@ export type AssignmentPushGroup = {
   fcm_tokens: string[];
   scheduled_rota_ids: string[];
   idempotency_keys: string[];
+  week_start: string;
   count: number;
 };
 
@@ -37,6 +63,7 @@ export function groupRotaAssignmentPushTargets(
       fcm_tokens: string[];
       scheduled_rota_ids: string[];
       idempotency_keys: string[];
+      week_start: string;
       seenRota: Set<string>;
       seenToken: Set<string>;
     }
@@ -47,7 +74,7 @@ export function groupRotaAssignmentPushTargets(
     const token = String(row?.fcm_token || "");
     const rotaId = String(row?.scheduled_rota_id || "");
     const key = String(row?.idempotency_key || "");
-    if (!userId || !token || !rotaId || !key) continue;
+    if (!userId || !rotaId || !key) continue;
     let bucket = byUser.get(userId);
     if (!bucket) {
       bucket = {
@@ -55,12 +82,13 @@ export function groupRotaAssignmentPushTargets(
         fcm_tokens: [],
         scheduled_rota_ids: [],
         idempotency_keys: [],
+        week_start: String(row?.week_start || ""),
         seenRota: new Set(),
         seenToken: new Set(),
       };
       byUser.set(userId, bucket);
     }
-    if (!bucket.seenToken.has(token)) {
+    if (token && !bucket.seenToken.has(token)) {
       bucket.seenToken.add(token);
       bucket.fcm_tokens.push(token);
     }
@@ -76,6 +104,7 @@ export function groupRotaAssignmentPushTargets(
     fcm_tokens: bucket.fcm_tokens,
     scheduled_rota_ids: bucket.scheduled_rota_ids,
     idempotency_keys: bucket.idempotency_keys,
+    week_start: bucket.week_start,
     count: bucket.scheduled_rota_ids.length,
   }));
 }

@@ -20,7 +20,7 @@ class MyDayCard extends StatefulWidget {
     required this.userId,
     required this.onOpenMyRota,
     required this.onOpenBreaks,
-    this.clock = DateTime.now,
+    this.clock = BreakWindowLogic.yardWallClock,
   });
 
   final StageOneRepository repository;

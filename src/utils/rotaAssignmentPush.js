@@ -9,12 +9,24 @@ export const ROTA_ASSIGNMENT_PUSH_TYPE = 'rota_assignment_digest';
  * @param {number} count
  * @returns {string}
  */
-export function formatRotaAssignmentDigestBody(count) {
+const WEEKDAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+function weekdayShort(ymd) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(ymd || ''));
+  if (!match) return '';
+  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+  return WEEKDAY_SHORT[date.getUTCDay()] || '';
+}
+
+export function formatRotaAssignmentDigestBody(count, dates = []) {
   const n = Math.max(0, Number(count) || 0);
-  if (n <= 1) {
-    return 'Your rota for next week is ready. Open My Rota to check.';
+  const days = [...new Set((dates || []).map(weekdayShort).filter(Boolean))];
+  const dayBit = days.length > 0 ? `: ${days.join(', ')}` : '';
+  if (n <= 1 && days.length === 0) {
+    return 'Your rota for next week is ready. Open My Rota.';
   }
-  return `Your rota for next week is ready (${n} shifts). Open My Rota to check.`;
+  const shiftWord = n === 1 ? 'shift' : 'shifts';
+  return `Your rota for next week is ready (${n} ${shiftWord}${dayBit}). Open My Rota.`;
 }
 
 /**
@@ -41,7 +53,7 @@ export function groupRotaAssignmentPushTargets(rows) {
     const token = String(row?.fcm_token || '');
     const rotaId = String(row?.scheduled_rota_id || '');
     const key = String(row?.idempotency_key || '');
-    if (!userId || !token || !rotaId || !key) continue;
+    if (!userId || !rotaId || !key) continue;
     let bucket = byUser.get(userId);
     if (!bucket) {
       bucket = {
@@ -54,7 +66,7 @@ export function groupRotaAssignmentPushTargets(rows) {
       };
       byUser.set(userId, bucket);
     }
-    if (!bucket.seenToken.has(token)) {
+    if (token && !bucket.seenToken.has(token)) {
       bucket.seenToken.add(token);
       bucket.fcm_tokens.push(token);
     }

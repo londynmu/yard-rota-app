@@ -9,11 +9,14 @@ Persist and protect this behavior on the main page break list.
 
 ## Core Rules
 
-1. Day and afternoon share one window: `07:00 -> 17:00` on the same calendar day.
+1. Day breaks belong to `07:00 -> 17:00` on the same calendar day.
 2. Night window is `17:00 -> 07:00` the next calendar morning.
 3. Before `07:00`, the active night cycle is yesterday `17:00` -> today `07:00`.
 4. From `17:00`, the active night cycle is today `17:00` -> tomorrow `07:00`.
 5. Do not show the next night cycle while the current one is still open.
+5a. From `17:00`, unfinished afternoon breaks dated today stay on the same list until they finish. Day breaks leave the list when the night window opens. Finished breaks still leave the list.
+5b. The list clock is Europe/London, not the device clock.
+5c. The signed-in user's own unfinished break stays visible even when the team shift or yard filter would hide it.
 6. Do not split the list with extra section labels (no "Earlier" style markers).
 7. Keep one continuous list with normal flow.
 8. Active breaks must always be shown at the top.

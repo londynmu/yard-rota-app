@@ -14,6 +14,7 @@ import {
   getNightStartYmd as getNightStartYmdUtil,
   isInNightWindow as isInNightWindowUtil,
   toLocalYmd as toLocalYmdUtil,
+  londonMinutes,
 } from '../../utils/operationalDay';
 
 // Helper to calculate end time for breaks
@@ -164,7 +165,7 @@ export default function ShiftDashboard({
     if (onShiftCountsChange && allBreaks.length > 0) {
       const userLocationMap = new Map(allShifts.map(s => [s.user_id, s.location]));
       const now = currentTime instanceof Date ? currentTime : new Date();
-      const nowMinutes = now.getHours() * 60 + now.getMinutes();
+      const nowMinutes = londonMinutes(now);
       const stillRelevant = allBreaks.filter((b) => {
         if (getBreakLocation(b, userLocationMap) !== teamLocation) return false;
         const start = breakStartOnTimeline(b, now);
@@ -189,10 +190,8 @@ export default function ShiftDashboard({
     }
 
     const now = currentTime instanceof Date ? currentTime : new Date();
-    const nowMinutes = now.getHours() * 60 + now.getMinutes();
-    const userBreaks = allBreaks.filter(
-      (b) => b.user_id === user.id && selectedShifts.includes(b.shift_type)
-    );
+    const nowMinutes = londonMinutes(now);
+    const userBreaks = allBreaks.filter((b) => b.user_id === user.id);
 
     if (userBreaks.length === 0) {
       onUserBreakLabelChange('You: no breaks today');
@@ -397,9 +396,13 @@ export default function ShiftDashboard({
         if (breaksError) throw breaksError;
 
         const breaksData = (breaksRaw || []).filter((b) => {
-          if (b.shift_type === 'day' || b.shift_type === 'afternoon') {
+          if (b.shift_type === 'day') {
             // Day window only — do not surface tomorrow's day list during the night cycle
             return b.date === today && !inNightWindow;
+          }
+          if (b.shift_type === 'afternoon') {
+            // Afternoon breaks run 18:00–21:00, after the night window opens.
+            return b.date === today;
           }
           if (b.shift_type === 'night') {
             // Only the open night cycle (night start date). Do not show the next
@@ -485,8 +488,15 @@ export default function ShiftDashboard({
             return;
           }
 
+          const rotaKeys = new Set(
+            (shiftsData || [])
+              .filter((s) => s.user_id && s.date && s.shift_type)
+              .map((s) => `${s.user_id}|${s.date}|${s.shift_type}`)
+          );
           const breaksFilteredAbsent = breaksWithProfiles.filter(
-            (b) => !isBreakAbsent(b, absentKeys)
+            (b) =>
+              rotaKeys.has(`${b.user_id}|${b.date}|${b.shift_type}`) &&
+              !isBreakAbsent(b, absentKeys)
           );
           
           // DEDUPLICATE: Remove duplicate entries - same user can have multiple breaks
@@ -745,7 +755,7 @@ export default function ShiftDashboard({
     };
     const getNowMinutes = () => {
       const now = new Date();
-      return now.getHours() * 60 + now.getMinutes();
+      return londonMinutes(now);
     };
     const getShiftProgressFor = (start, end) => {
       let startM = toMinutes(start);
@@ -815,7 +825,7 @@ export default function ShiftDashboard({
     const getNextBreakForUser = () => {
       if (!breakInfo || !breakInfo.myBreaks || breakInfo.myBreaks.length === 0) return null;
       const now = currentTime instanceof Date ? currentTime : new Date();
-      const nowM = now.getHours() * 60 + now.getMinutes();
+      const nowM = londonMinutes(now);
       const withNorm = breakInfo.myBreaks.map((b) => {
         const start = breakStartOnTimeline(b, now);
         return { ...b, start, end: start != null ? start + (b.break_duration_minutes || 0) : null };
@@ -1109,7 +1119,7 @@ export default function ShiftDashboard({
               <div className="space-y-4">
                 {(() => {
                   const now = currentTime instanceof Date ? currentTime : new Date();
-                  const nowMinutes = now.getHours() * 60 + now.getMinutes();
+                  const nowMinutes = londonMinutes(now);
                   const getBreakWindow = (breakItem) => {
                     const start = breakStartOnTimeline(breakItem, now);
                     if (start == null) return null;
@@ -1119,8 +1129,11 @@ export default function ShiftDashboard({
                   };
 
                   const filteredBreaks = allBreaks.filter((b) => (
-                    selectedShifts.includes(b.shift_type) &&
-                    getBreakLocation(b, userLocationMap) === teamLocation
+                    b.user_id === user?.id ||
+                    (
+                      selectedShifts.includes(b.shift_type) &&
+                      getBreakLocation(b, userLocationMap) === teamLocation
+                    )
                   ));
 
                   const entries = filteredBreaks

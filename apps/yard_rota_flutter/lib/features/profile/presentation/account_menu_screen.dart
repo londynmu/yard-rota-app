@@ -42,6 +42,7 @@ class AccountMenuScreen extends StatelessWidget {
     this.stageTwoRepository,
     this.stageThreeRepository,
     this.pushMessaging,
+    this.onOpenPushTarget,
   });
 
   final ApiClient apiClient;
@@ -60,6 +61,7 @@ class AccountMenuScreen extends StatelessWidget {
   final StageTwoRepository? stageTwoRepository;
   final StageThreeRepository? stageThreeRepository;
   final PushMessagingService? pushMessaging;
+  final void Function(String type, Map<String, String> data)? onOpenPushTarget;
 
   void _push(BuildContext context, WidgetBuilder builder) {
     Navigator.of(context).push<void>(MaterialPageRoute<void>(builder: builder));
@@ -264,6 +266,16 @@ class AccountMenuScreen extends StatelessWidget {
                       session: session,
                       lightHomeWallpaper: lightHomeWallpaper,
                       darkHomeWallpaper: darkHomeWallpaper,
+                      onOpenNotification: onOpenPushTarget == null
+                          ? null
+                          : (item) {
+                              onOpenPushTarget!(item.type, <String, String>{
+                                'type': item.type,
+                                'week_start':
+                                    item.metadata['week_start']?.toString() ??
+                                    '',
+                              });
+                            },
                     ),
                   ),
                 ),

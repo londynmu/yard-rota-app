@@ -13,7 +13,7 @@ void main() {
     );
     expect(
       pushNavigationTargetForType(kPushTypeRotaAssignmentDigest),
-      PushNavigationTarget.notifications,
+      PushNavigationTarget.myRota,
     );
     expect(pushNavigationTargetForType('info'), isNull);
   });

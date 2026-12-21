@@ -35,6 +35,7 @@ import {
   buildMyRotaAttendancePath,
   shouldBlockSilentUnassign,
 } from '../../../utils/rotaRemovalGuard';
+import { releaseAssignedBreaks } from '../../../utils/releaseAssignedBreaks';
 
 // Week start on Saturday (same as My Rota)
 const getWeekStart = (date) => {
@@ -1005,6 +1006,13 @@ const RotaManager = ({ user }) => {
           .eq('user_id', employeeId);
 
         if (error) throw error;
+
+        await releaseAssignedBreaks(supabase, {
+          userId: employeeId,
+          date: slotToAssign.date,
+          shiftType: slotToAssign.shift_type,
+          location: slotToAssign.location,
+        });
 
         await logSystemActivity(supabase, user, {
           entity_type: 'rota',

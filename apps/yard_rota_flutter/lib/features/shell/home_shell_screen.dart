@@ -80,6 +80,8 @@ class _HomeShellScreenState extends State<HomeShellScreen> {
   final GlobalKey<HomeTabScreenState> _homeTabKey =
       GlobalKey<HomeTabScreenState>();
   ShellTab _current = ShellTab.home;
+  String? _digestWeekStartYmd;
+  bool _digestMineOnly = false;
 
   /// Tabs are built on first visit so start-up only loads the calendar.
   final Set<ShellTab> _visited = <ShellTab>{ShellTab.home};
@@ -109,6 +111,12 @@ class _HomeShellScreenState extends State<HomeShellScreen> {
         _select(ShellTab.preCheck);
       case PushNavigationTarget.notifications:
         _openNotificationsFromPush();
+      case PushNavigationTarget.myRota:
+        setState(() {
+          _digestWeekStartYmd = data['week_start'];
+          _digestMineOnly = true;
+        });
+        _select(ShellTab.myRota, keepDigest: true);
       case null:
         break;
     }
@@ -136,12 +144,18 @@ class _HomeShellScreenState extends State<HomeShellScreen> {
           session: widget.session,
           lightHomeWallpaper: widget.lightHomeWallpaper,
           darkHomeWallpaper: widget.darkHomeWallpaper,
+          onOpenNotification: (item) {
+            _onPushNavigate(item.type, <String, String>{
+              'type': item.type,
+              'week_start': item.metadata['week_start']?.toString() ?? '',
+            });
+          },
         ),
       ),
     );
   }
 
-  void _select(ShellTab tab) {
+  void _select(ShellTab tab, {bool keepDigest = false}) {
     if (tab == _current) {
       if (tab == ShellTab.home) {
         _homeTabKey.currentState?.showCalendar();
@@ -150,6 +164,10 @@ class _HomeShellScreenState extends State<HomeShellScreen> {
     }
     final leavingPreCheck = _current == ShellTab.preCheck;
     setState(() {
+      if (tab == ShellTab.myRota && !keepDigest) {
+        _digestWeekStartYmd = null;
+        _digestMineOnly = false;
+      }
       _current = tab;
       _visited.add(tab);
     });
@@ -266,13 +284,17 @@ class _HomeShellScreenState extends State<HomeShellScreen> {
         darkHomeWallpaper: widget.darkHomeWallpaper,
         onOpenPreCheck: () => _select(ShellTab.preCheck),
         onOpenMyRota: () => _select(ShellTab.myRota),
+        onOpenPushTarget: _onPushNavigate,
         onTrack: _track,
       ),
       ShellTab.myRota => MyRotaScreen(
+        key: ValueKey('my-rota-${_digestWeekStartYmd ?? ''}-$_digestMineOnly'),
         repository: widget.myRotaRepository,
         session: widget.session,
         lightHomeWallpaper: widget.lightHomeWallpaper,
         darkHomeWallpaper: widget.darkHomeWallpaper,
+        digestWeekStartYmd: _digestWeekStartYmd,
+        digestMineOnly: _digestMineOnly,
       ),
       ShellTab.stats => StatsScreen(
         repository: widget.statsRepository,
@@ -284,9 +306,11 @@ class _HomeShellScreenState extends State<HomeShellScreen> {
       ShellTab.account => AccountMenuScreen(
         apiClient: widget.apiClient,
         session: widget.session,
+        stageOneRepository: widget.stageOneRepository,
         stageTwoRepository: widget.stageTwoRepository,
         stageThreeRepository: widget.stageThreeRepository,
         pushMessaging: widget.pushMessaging,
+        onOpenPushTarget: _onPushNavigate,
         onLogout: widget.onLogout,
         onProfileSaved: widget.onProfileSaved,
         themeMode: widget.themeMode,

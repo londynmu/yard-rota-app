@@ -66,6 +66,8 @@ class MyRotaRepository {
     required DateTime weekStartSaturday,
     required String locationName,
     required String shiftTypeFilter,
+    bool allLocations = false,
+    String? onlyUserId,
   }) async {
     final ymd = myRotaToYmd(weekStartSaturday);
     return RetryExecutor.run(
@@ -73,6 +75,8 @@ class MyRotaRepository {
         weekStartYmd: ymd,
         locationName: locationName,
         shiftTypeFilter: shiftTypeFilter,
+        allLocations: allLocations,
+        onlyUserId: onlyUserId,
       ),
     );
   }

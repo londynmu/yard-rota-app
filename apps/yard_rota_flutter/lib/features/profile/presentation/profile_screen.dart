@@ -274,6 +274,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
       context,
       apiClient: widget.apiClient,
       onDeleted: onLogout,
+      beforeDelete: () async {
+        await _pushMessaging?.clearTokenForCurrentUser();
+      },
     );
     if (!deleted && mounted) setState(() => _saving = false);
   }

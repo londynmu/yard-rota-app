@@ -59,8 +59,11 @@ bool tmBreakBelongsToOpenWindow({
   final inNight = tmIsInNightWindow(now);
   final date = BreakWindowLogic.normalizeYmd(dateYmd);
   final shift = shiftType.trim().toLowerCase();
-  if (shift == 'day' || shift == 'afternoon') {
+  if (shift == 'day') {
     return date == today && !inNight;
+  }
+  if (shift == 'afternoon') {
+    return date == today;
   }
   if (shift == 'night') {
     return date == nightStart;

@@ -712,7 +712,7 @@ const BrakesManager = ({ readOnly = false }) => {
 
         const [attendanceData, profilesData] = await Promise.all([
           rotaIds.length > 0
-            ? supabase.from('attendance').select('scheduled_rota_id').in('scheduled_rota_id', rotaIds).then((res) => res.data || [])
+            ? supabase.from('attendance').select('scheduled_rota_id, status').in('scheduled_rota_id', rotaIds).then((res) => res.data || [])
             : Promise.resolve([]),
           uniqueUserIds.length > 0
             ? fetchProfilesByIdsCached(uniqueUserIds, async (ids) => {
@@ -726,7 +726,12 @@ const BrakesManager = ({ readOnly = false }) => {
             : Promise.resolve([]),
         ]);
 
-        const absentRotaIds = new Set((attendanceData || []).map((a) => a.scheduled_rota_id));
+        const absentStatuses = new Set(['no_show', 'sick', 'other']);
+        const absentRotaIds = new Set(
+          (attendanceData || [])
+            .filter((a) => absentStatuses.has(a.status))
+            .map((a) => a.scheduled_rota_id),
+        );
         const absentUserIds = new Set();
         filteredShifts.forEach((record) => {
           if (record.id && absentRotaIds.has(record.id) && record.user_id) {
@@ -939,13 +944,9 @@ const BrakesManager = ({ readOnly = false }) => {
         throw fetchCurrentError;
       }
 
-      // Identity of an assignment: who, when, how long, what kind.
-      const assignmentKey = (row) => [
-        row.user_id,
-        (row.break_start_time || '').substring(0, 5),
-        row.break_duration_minutes,
-        row.break_type,
-      ].join('|');
+      // Same person and break kind stay one row. A time change updates that
+      // row so the reminder ledger still recognises the break.
+      const assignmentKey = (row) => [row.user_id, row.break_type].join('|');
 
       // RLS lets a regular user touch only their own rows, so scope both sides.
       const currentAssignments = isAdmin
@@ -955,16 +956,30 @@ const BrakesManager = ({ readOnly = false }) => {
         ? assignmentsToInsert
         : assignmentsToInsert.filter((a) => a.user_id === currentUser?.id);
 
-      const currentKeys = new Set(currentAssignments.map(assignmentKey));
       const desiredKeys = new Set(desiredAssignments.map(assignmentKey));
 
       const rowsToInsert = [];
-      const stagedKeys = new Set(currentKeys);
+      const rowsToUpdate = [];
+      const currentByKey = new Map(
+        currentAssignments.map((row) => [assignmentKey(row), row]),
+      );
+      const stagedKeys = new Set();
       for (const assignment of desiredAssignments) {
         const key = assignmentKey(assignment);
         if (stagedKeys.has(key)) continue;
         stagedKeys.add(key);
-        rowsToInsert.push(assignment);
+        const existing = currentByKey.get(key);
+        if (!existing) {
+          rowsToInsert.push(assignment);
+          continue;
+        }
+        const sameTime =
+          (existing.break_start_time || '').substring(0, 5) ===
+            (assignment.break_start_time || '').substring(0, 5) &&
+          existing.break_duration_minutes === assignment.break_duration_minutes;
+        if (!sameTime) {
+          rowsToUpdate.push({ id: existing.id, ...assignment });
+        }
       }
 
       const idsToDelete = currentAssignments
@@ -1014,7 +1029,25 @@ const BrakesManager = ({ readOnly = false }) => {
       //    (Not needed anymore as capacity changes are UI only)
       // if (standardSlotsToUpsert.length > 0) { ... }
 
-      // 5. Add the assignments that are missing
+      // 5. Update the same assignment when only the slot time changed
+      for (const row of rowsToUpdate) {
+        const { error: updateAssignError } = await supabase
+          .from('scheduled_breaks')
+          .update({
+            break_start_time: row.break_start_time,
+            break_duration_minutes: row.break_duration_minutes,
+            break_type: row.break_type,
+            shift_type: row.shift_type,
+            location: row.location,
+          })
+          .eq('id', row.id);
+        if (updateAssignError) {
+          console.error("[handleSaveAllBreaks] Error updating assignment:", updateAssignError);
+          throw updateAssignError;
+        }
+      }
+
+      // 6. Add the assignments that are missing
       if (rowsToInsert.length > 0) {
         const { error: insertAssignError } = await supabase
           .from('scheduled_breaks')
@@ -1027,7 +1060,7 @@ const BrakesManager = ({ readOnly = false }) => {
         }
       }
 
-      // 6. Only once the new rows are safely stored, drop the withdrawn ones
+      // 7. Only once the new rows are safely stored, drop the withdrawn ones
       if (idsToDelete.length > 0) {
         const { error: deleteAssignError } = await supabase
           .from('scheduled_breaks')

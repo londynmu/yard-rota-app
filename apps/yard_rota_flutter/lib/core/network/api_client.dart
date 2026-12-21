@@ -80,6 +80,8 @@ abstract class ApiClient {
     required String weekStartYmd,
     required String locationName,
     required String shiftTypeFilter,
+    bool allLocations = false,
+    String? onlyUserId,
   });
 
   /// [status] null clears attendance for the slot (admin).

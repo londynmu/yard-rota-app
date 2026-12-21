@@ -15,6 +15,7 @@ import '../../../core/ui/app_toast.dart';
 import '../../../core/ui/nav_pill.dart';
 import '../data/my_rota_preferences.dart';
 import '../data/my_rota_repository.dart';
+import '../../breaks/domain/break_models.dart';
 import '../domain/my_rota_week_logic.dart';
 
 bool _myRotaSameUserId(String slotUserId, String sessionUserId) =>
@@ -37,12 +38,16 @@ class MyRotaScreen extends StatefulWidget {
     required this.session,
     required this.lightHomeWallpaper,
     required this.darkHomeWallpaper,
+    this.digestWeekStartYmd,
+    this.digestMineOnly = false,
   });
 
   final MyRotaRepository repository;
   final UserSession session;
   final LightHomeWallpaper lightHomeWallpaper;
   final DarkHomeWallpaper darkHomeWallpaper;
+  final String? digestWeekStartYmd;
+  final bool digestMineOnly;
 
   @override
   State<MyRotaScreen> createState() => _MyRotaScreenState();
@@ -74,7 +79,9 @@ class _MyRotaScreenState extends State<MyRotaScreen> {
   @override
   void initState() {
     super.initState();
-    _weekStartSaturday = myRotaWeekStartSaturday(DateTime.now());
+    _weekStartSaturday = myRotaWeekStartSaturday(
+      BreakWindowLogic.yardWallClock(),
+    );
     _bootstrap();
   }
 
@@ -87,17 +94,22 @@ class _MyRotaScreenState extends State<MyRotaScreen> {
       final locs = await widget.repository.loadActiveLocations();
       final anchor = await widget.repository.loadAnchorShift(
         userId: widget.session.userId,
-        fromDate: DateTime.now(),
+        fromDate: BreakWindowLogic.yardWallClock(),
       );
       String loc;
       String shift;
 
-      if (anchor != null) {
+      final digestWeek = widget.digestWeekStartYmd;
+      if (digestWeek != null && digestWeek.length >= 10) {
+        _weekStartSaturday = myRotaWeekStartSaturday(_parseLocalYmd(digestWeek));
+      }
+
+      if (anchor != null && !widget.digestMineOnly) {
         loc = anchor.location;
         shift = widget.repository.resolveShiftTypeFilter(anchor.shiftType);
-        _weekStartSaturday = myRotaWeekStartSaturday(
-          _parseLocalYmd(anchor.dateYmd),
-        );
+      } else if (widget.digestMineOnly) {
+        loc = _locationName;
+        shift = MyRotaRepository.kShiftAll;
       } else {
         final savedLoc = await readSavedMyRotaLocationName();
         final savedShift = await readSavedMyRotaShiftType();
@@ -143,6 +155,8 @@ class _MyRotaScreenState extends State<MyRotaScreen> {
         weekStartSaturday: _weekStartSaturday,
         locationName: _locationName,
         shiftTypeFilter: _shiftFilter,
+        allLocations: widget.digestMineOnly,
+        onlyUserId: widget.digestMineOnly ? widget.session.userId : null,
       );
       final merged = widget.repository.mergeWithWeekKeys(
         _weekStartSaturday,
@@ -202,8 +216,8 @@ class _MyRotaScreenState extends State<MyRotaScreen> {
     final local = DateTime(date.year, date.month, date.day);
     final jan1 = DateTime(local.year, 1, 1);
     final dayOfYear = local.difference(jan1).inDays;
-    final jan1SunOffset = jan1.weekday % 7; // Sun → 0
-    return ((dayOfYear + jan1SunOffset) / 7).floor() + 1;
+    final jan1SatOffset = (jan1.weekday + 1) % 7; // Sat → 0
+    return ((dayOfYear + jan1SatOffset) / 7).floor() + 1;
   }
 
   String _shiftFilterLabel() {
@@ -238,7 +252,7 @@ class _MyRotaScreenState extends State<MyRotaScreen> {
       'current': 'Current week',
       'next': 'Next week',
     };
-    final todayWeek = myRotaWeekStartSaturday(DateTime.now());
+    final todayWeek = myRotaWeekStartSaturday(BreakWindowLogic.yardWallClock());
     final selectedWeek = _weekStartSaturday == todayWeek
         ? 'current'
         : (_weekStartSaturday.isBefore(todayWeek) ? 'prev' : 'next');
@@ -257,9 +271,13 @@ class _MyRotaScreenState extends State<MyRotaScreen> {
           _weekStartSaturday.subtract(const Duration(days: 7)),
         );
       } else if (picked == 'current') {
-        _weekStartSaturday = myRotaWeekStartSaturday(DateTime.now());
+        _weekStartSaturday = myRotaWeekStartSaturday(
+          BreakWindowLogic.yardWallClock(),
+        );
       } else if (picked == 'next') {
-        _weekStartSaturday = _weekStartSaturday.add(const Duration(days: 7));
+        _weekStartSaturday = myRotaWeekStartSaturday(
+          todayWeek.add(const Duration(days: 7)),
+        );
       }
     });
     await _fetchWeek();

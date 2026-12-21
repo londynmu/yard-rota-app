@@ -43,8 +43,7 @@ class TransportDashboardRepository {
     DateTime? now,
   }) async {
     requireTransportRead(session);
-    // Match ShiftDashboard.jsx: device-local `new Date()` wall clock.
-    final clock = now ?? DateTime.now();
+    final clock = now ?? BreakWindowLogic.yardWallClock();
 
     final rotaRows = await _client
         .from('scheduled_rota')
@@ -296,7 +295,7 @@ class TransportDashboardRepository {
     DateTime? now,
   }) async {
     requireTransportRead(session);
-    final clock = now ?? DateTime.now();
+    final clock = now ?? BreakWindowLogic.yardWallClock();
     final inputs = await _loadBreakRowInputs(now: clock);
     return (
       now: tmActiveBreaksNow(rows: inputs, location: location, now: clock),

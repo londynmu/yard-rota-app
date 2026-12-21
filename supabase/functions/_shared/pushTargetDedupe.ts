@@ -19,13 +19,13 @@ export function dedupePushTargetsByIdempotencyKey<T extends TokenRow>(
   for (const row of rows || []) {
     const key = String(row?.idempotency_key || "");
     const token = String(row?.fcm_token || "");
-    if (!key || !token) continue;
+    if (!key) continue;
     const existing = byKey.get(key);
     if (!existing) {
       const { fcm_token: _drop, ...rest } = row;
       byKey.set(key, {
         ...(rest as Omit<T, "fcm_token">),
-        fcm_tokens: [token],
+        fcm_tokens: token ? [token] : [],
       });
       continue;
     }

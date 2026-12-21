@@ -23,14 +23,14 @@ const String kPushTypePrecheckReminder = 'precheck_reminder';
 const String kPushTypeRotaAssignmentDigest = 'rota_assignment_digest';
 
 /// Where a push tap should land in the signed-in shell.
-enum PushNavigationTarget { breaks, preCheck, notifications }
+enum PushNavigationTarget { breaks, preCheck, notifications, myRota }
 
 /// Maps FCM `data.type` to an in-app destination. System tray text stays short.
 PushNavigationTarget? pushNavigationTargetForType(String type) {
   return switch (type) {
     kPushTypeBreakReminder => PushNavigationTarget.breaks,
     kPushTypePrecheckReminder => PushNavigationTarget.preCheck,
-    kPushTypeRotaAssignmentDigest => PushNavigationTarget.notifications,
+    kPushTypeRotaAssignmentDigest => PushNavigationTarget.myRota,
     _ => null,
   };
 }
@@ -151,10 +151,13 @@ class PushMessagingService {
       await messaging
           .requestPermission(alert: true, badge: true, sound: true)
           .timeout(const Duration(seconds: 12));
+      // iPhone already shows the local notification while the app is open.
+      // A second system banner would duplicate the same alert.
+      final iosForeground = !kIsWeb && Platform.isIOS;
       await messaging.setForegroundNotificationPresentationOptions(
-        alert: true,
+        alert: !iosForeground,
         badge: true,
-        sound: true,
+        sound: !iosForeground,
       );
     } catch (error) {
       debugPrint('FCM permission / presentation options failed: $error');
@@ -366,13 +369,20 @@ class PushMessagingService {
       'updated_at': now,
     };
     try {
-      await client.from('device_tokens').upsert(row, onConflict: 'token');
+      await client.rpc(
+        'claim_device_token',
+        params: <String, dynamic>{
+          'p_token': token,
+          'p_platform': platform,
+        },
+      );
     } catch (error) {
-      debugPrint('FCM token upsert failed, retrying replace: $error');
+      debugPrint('FCM token claim failed, falling back to own-row upsert: $error');
       try {
-        await client.from('device_tokens').delete().eq('token', token);
-      } catch (_) {}
-      await client.from('device_tokens').insert(row);
+        await client.from('device_tokens').upsert(row, onConflict: 'token');
+      } catch (fallbackError) {
+        debugPrint('FCM token upsert failed: $fallbackError');
+      }
     }
   }
 

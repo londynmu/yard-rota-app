@@ -232,6 +232,7 @@ class BreakWindowLogic {
     required List<ScheduledBreak> breaks,
     required DateTime now,
     required BreakFilters filters,
+    String? alwaysIncludeUserId,
   }) {
     final todayYmd = toYmd(now);
     final nightAnchor = nightStartYmd(now);
@@ -239,11 +240,17 @@ class BreakWindowLogic {
 
     final entries = <VisibleBreak>[];
     for (final item in breaks) {
-      if (!filters.includes(item.shift)) continue;
-      if (filters.location != null &&
-          filters.location!.trim().isNotEmpty &&
-          !sameLocation(item.location, filters.location)) {
-        continue;
+      final ownBreak =
+          alwaysIncludeUserId != null &&
+          alwaysIncludeUserId.isNotEmpty &&
+          item.userId == alwaysIncludeUserId;
+      if (!ownBreak) {
+        if (!filters.includes(item.shift)) continue;
+        if (filters.location != null &&
+            filters.location!.trim().isNotEmpty &&
+            !sameLocation(item.location, filters.location)) {
+          continue;
+        }
       }
 
       var included = false;
@@ -251,8 +258,12 @@ class BreakWindowLogic {
       var wallDate = localDateYmd(itemDate);
       final startMinutes = _minutes(item.startTime);
 
-      if (item.shift == BreakShift.day || item.shift == BreakShift.afternoon) {
+      if (item.shift == BreakShift.day) {
         included = !inNightWindow && itemDate == todayYmd;
+      } else if (item.shift == BreakShift.afternoon) {
+        // Afternoon slots are 18:00–21:00, after the night window opens.
+        // Keep today's unfinished afternoon rows on the same list.
+        included = itemDate == todayYmd;
       } else if (itemDate == nightAnchor) {
         // Only the open night cycle. Do not pull next night's early-morning
         // rows dated on the morning calendar day while this window is open.

@@ -172,7 +172,7 @@ class StageOneRepository {
   }
 
   Future<List<ScheduledBreak>> loadBreaks({DateTime? now}) async {
-    final instant = now ?? DateTime.now();
+    final instant = now ?? BreakWindowLogic.yardWallClock();
     final dates = BreakWindowLogic.queryDates(instant).toList()..sort();
     final rawBreaks = await _client
         .from('scheduled_breaks')
@@ -213,9 +213,11 @@ class StageOneRepository {
     if (rotaIds.isNotEmpty) {
       final attendanceRows = await _client
           .from('attendance')
-          .select('scheduled_rota_id')
+          .select('scheduled_rota_id,status')
           .inFilter('scheduled_rota_id', rotaIds);
+      const absentStatuses = {'no_show', 'sick', 'other'};
       final absentRotaIds = attendanceRows
+          .where((row) => absentStatuses.contains(row['status']?.toString()))
           .map((row) => row['scheduled_rota_id']?.toString())
           .whereType<String>()
           .toSet();
@@ -232,10 +234,15 @@ class StageOneRepository {
     }
 
     final locationByUserDate = <String, String>{};
+    final rotaKeys = <String>{};
     for (final row in rotaRows) {
       final userId = row['user_id']?.toString();
       final date = row['date']?.toString();
+      final shift = row['shift_type']?.toString();
       final location = row['location']?.toString();
+      if (userId != null && date != null && shift != null) {
+        rotaKeys.add('$userId|$date|$shift');
+      }
       if (userId != null && date != null && location != null) {
         locationByUserDate['$userId:$date'] = location;
       }
@@ -247,8 +254,9 @@ class StageOneRepository {
           final userId = row['user_id']?.toString();
           final date = row['date']?.toString();
           final shift = row['shift_type']?.toString();
-          if (userId == null || date == null || shift == null) return true;
-          return !absentKeys.contains('$userId|$date|$shift');
+          if (userId == null || date == null || shift == null) return false;
+          final key = '$userId|$date|$shift';
+          return rotaKeys.contains(key) && !absentKeys.contains(key);
         })
         .map(
           (row) => mapScheduledBreak(
@@ -302,7 +310,9 @@ class StageOneRepository {
   /// The user's shifts from yesterday to a week ahead and their own breaks
   /// for yesterday and today, for the card under the calendar.
   Future<MyDayData> loadMyDay({required String userId, DateTime? now}) async {
-    final today = BreakWindowLogic.dateOnly(now ?? DateTime.now());
+    final today = BreakWindowLogic.dateOnly(
+      now ?? BreakWindowLogic.yardWallClock(),
+    );
     final yesterdayYmd = BreakWindowLogic.toYmd(
       today.subtract(const Duration(days: 1)),
     );
@@ -541,7 +551,11 @@ class StageOneRepository {
   /// Deletes own inbox rows that are already read (RLS scopes by recipient).
   Future<void> deleteReadNotifications(List<String> ids) async {
     if (ids.isEmpty) return;
-    await _client.from('notifications').delete().inFilter('id', ids);
+    await _client
+        .from('notifications')
+        .delete()
+        .inFilter('id', ids)
+        .eq('is_read', true);
   }
 
   Future<int> pendingApprovalsCount() async {

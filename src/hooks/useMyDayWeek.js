@@ -3,7 +3,7 @@ import { addDays, format, subDays } from 'date-fns';
 import { supabase } from '../lib/supabaseClient';
 import { useAuth } from '../lib/AuthContext';
 import { getWeekStart } from '../utils/rotaHelpers';
-import { toLocalYmd } from '../utils/operationalDay';
+import { londonWallDate, toLocalYmd } from '../utils/operationalDay';
 import { attendanceLabel } from '../utils/attendanceStatus';
 
 const NIGHT_MORNING_END_HOUR = 7;
@@ -11,6 +11,13 @@ const TICK_MS = 30 * 1000;
 const EMPTY_DATA = { slots: [], breaks: [], absenceBySlotId: {} };
 
 const hm = (value) => (value ? String(value).slice(0, 5) : '');
+
+function localFieldsYmd(date) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
 
 function atDateTime(ymd, time, addDay = false) {
   const [y, mo, d] = ymd.split('-').map(Number);
@@ -49,16 +56,17 @@ function describeSlot(slot, absenceBySlotId) {
 
 /** Picks the shift that counts as "today": last night's shift until it ends, otherwise today's. */
 function pickCurrentSlot(slots, now) {
+  const wallNow = londonWallDate(now);
   const todayYmd = toLocalYmd(now);
   const yesterdayYmd = toLocalYmd(subDays(now, 1));
 
   const lastNight = slots.find(
-    (slot) => slot.date === yesterdayYmd && slot.shift_type === 'night' && shiftWindow(slot).end > now
+    (slot) => slot.date === yesterdayYmd && slot.shift_type === 'night' && shiftWindow(slot).end > wallNow
   );
   if (lastNight) return lastNight;
 
   const today = slots.filter((slot) => slot.date === todayYmd);
-  return today.find((slot) => shiftWindow(slot).end > now) || today[today.length - 1] || null;
+  return today.find((slot) => shiftWindow(slot).end > wallNow) || today[today.length - 1] || null;
 }
 
 function getBreakStatus(slot, breaks, now) {
@@ -69,7 +77,8 @@ function getBreakStatus(slot, breaks, now) {
 
   if (mine.length === 0) return { kind: 'none' };
 
-  const open = mine.filter((brk) => brk.end > now);
+  const wallNow = londonWallDate(now);
+  const open = mine.filter((brk) => brk.end > wallNow);
   if (open.length === 0) return { kind: 'done' };
 
   const [first] = open;
@@ -78,8 +87,8 @@ function getBreakStatus(slot, breaks, now) {
     end: format(first.end, 'HH:mm'),
     moreCount: open.length - 1,
   };
-  if (first.start <= now) return { ...base, kind: 'active', minutesLeft: minutesBetween(now, first.end) };
-  return { ...base, kind: 'upcoming', minutesUntil: minutesBetween(now, first.start) };
+  if (first.start <= wallNow) return { ...base, kind: 'active', minutesLeft: minutesBetween(wallNow, first.end) };
+  return { ...base, kind: 'upcoming', minutesUntil: minutesBetween(wallNow, first.start) };
 }
 
 /**
@@ -91,7 +100,7 @@ export function useMyDayWeek() {
   const [loading, setLoading] = useState(true);
   const [now, setNow] = useState(() => new Date());
 
-  const weekStartYmd = toLocalYmd(getWeekStart(now));
+  const weekStartYmd = localFieldsYmd(getWeekStart(londonWallDate(now)));
 
   const fetchData = useCallback(async () => {
     if (!user?.id) {
@@ -100,11 +109,11 @@ export function useMyDayWeek() {
       return;
     }
 
-    const today = new Date();
+    const today = londonWallDate(new Date());
     const weekStart = getWeekStart(today);
     const yesterday = subDays(today, 1);
-    const fromYmd = toLocalYmd(yesterday < weekStart ? yesterday : weekStart);
-    const toYmd = toLocalYmd(addDays(weekStart, 6));
+    const fromYmd = localFieldsYmd(yesterday < weekStart ? yesterday : weekStart);
+    const toYmd = localFieldsYmd(addDays(weekStart, 6));
 
     try {
       const [rotaRes, breaksRes] = await Promise.all([
@@ -118,7 +127,7 @@ export function useMyDayWeek() {
           .from('scheduled_breaks')
           .select('id, date, shift_type, break_start_time, break_duration_minutes')
           .eq('user_id', user.id)
-          .in('date', [toLocalYmd(yesterday), toLocalYmd(today)]),
+          .in('date', [localFieldsYmd(yesterday), localFieldsYmd(today)]),
       ]);
       if (rotaRes.error) throw rotaRes.error;
       if (breaksRes.error) throw breaksRes.error;
@@ -174,12 +183,12 @@ export function useMyDayWeek() {
   return useMemo(() => {
     const { slots, breaks, absenceBySlotId } = data;
     const todayYmd = toLocalYmd(now);
-    const weekStart = getWeekStart(now);
+    const weekStart = getWeekStart(londonWallDate(now));
 
     // Home week strip: only today + upcoming days (hide past Sat/Sun/etc.).
     const days = Array.from({ length: 7 }, (_, index) => {
       const date = addDays(weekStart, index);
-      const ymd = toLocalYmd(date);
+      const ymd = localFieldsYmd(date);
       if (ymd < todayYmd) return null;
       const slot = slots.find((s) => s.date === ymd);
       return {
@@ -191,8 +200,9 @@ export function useMyDayWeek() {
       };
     }).filter(Boolean);
 
+    const wallNow = londonWallDate(now);
     const currentSlot = pickCurrentSlot(slots, now);
-    const nextSlot = currentSlot ? null : slots.find((slot) => shiftWindow(slot).start > now) || null;
+    const nextSlot = currentSlot ? null : slots.find((slot) => shiftWindow(slot).start > wallNow) || null;
 
     return {
       loading,
