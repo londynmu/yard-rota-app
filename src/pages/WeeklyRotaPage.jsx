@@ -9,7 +9,7 @@ import { createPortal } from 'react-dom';
 import AttendanceStatusModal from '../components/Attendance/AttendanceStatusModal';
 import { attendanceLabel, shouldUnassignAfterAttendance } from '../utils/attendanceStatus';
 import { releaseAssignedBreaks } from '../utils/releaseAssignedBreaks';
-import { londonWallDate } from '../utils/operationalDay';
+import { londonWallDate, toLocalYmd } from '../utils/operationalDay';
 import { useToast } from '../components/ui/ToastContext';
 import { Sun, Moon, Cloud, X, AlertCircle, RefreshCw, MapPin, ChevronDown } from 'lucide-react';
 import { safeLocalStorage } from '../utils/safeStorage';
@@ -562,7 +562,7 @@ const WeeklyRotaPage = () => {
 
   const yourShiftDays = useMemo(() => {
     if (!user?.id) return [];
-    const todayYmd = format(new Date(), 'yyyy-MM-dd');
+    const todayYmd = toLocalYmd(new Date());
     const currentWeekStartYmd = format(getWeekStart(londonWallDate()), 'yyyy-MM-dd');
     const viewingCurrentWeek = format(weekStart, 'yyyy-MM-dd') === currentWeekStartYmd;
     const days = [];
@@ -614,15 +614,25 @@ const WeeklyRotaPage = () => {
     setShowWeekModal(false);
   }, []);
 
+  const clearDigestMineOnly = useCallback(() => {
+    setDigestMineOnly(false);
+    if (searchParams.get('mine') !== '1') return;
+    const next = new URLSearchParams(searchParams);
+    next.delete('mine');
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams]);
+
   const handleLocationChange = useCallback((locationName) => {
     setSelectedLocation(locationName);
+    clearDigestMineOnly();
     setShowLocationModal(false);
-  }, []);
+  }, [clearDigestMineOnly]);
 
   const handleShiftTypeChange = useCallback((shiftType) => {
     setSelectedShiftType(shiftType);
+    clearDigestMineOnly();
     setShowShiftModal(false);
-  }, []);
+  }, [clearDigestMineOnly]);
 
   const handleAttendanceSlotClick = useCallback((slot) => {
     setAttendanceModalSlot(slot);

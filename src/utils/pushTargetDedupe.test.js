@@ -40,4 +40,15 @@ describe('dedupePushTargetsByIdempotencyKey', () => {
       { idempotency_key: 'k', user_id: 'u1', fcm_tokens: [] },
     ]);
   });
+
+  it('does not treat a second empty token as a real device', () => {
+    expect(
+      dedupePushTargetsByIdempotencyKey([
+        { idempotency_key: 'k', fcm_token: '', user_id: 'u1' },
+        { idempotency_key: 'k', fcm_token: '', user_id: 'u1' },
+      ]),
+    ).toEqual([
+      { idempotency_key: 'k', user_id: 'u1', fcm_tokens: [] },
+    ]);
+  });
 });

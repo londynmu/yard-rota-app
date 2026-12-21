@@ -261,9 +261,9 @@ class BreakWindowLogic {
       if (item.shift == BreakShift.day) {
         included = !inNightWindow && itemDate == todayYmd;
       } else if (item.shift == BreakShift.afternoon) {
-        // Afternoon slots are 18:00–21:00, after the night window opens.
-        // Keep today's unfinished afternoon rows on the same list.
-        included = itemDate == todayYmd;
+        // Afternoon slots are 18:00–21:00. Before 07:00 the previous night
+        // is still open, so today's afternoon list has not started yet.
+        included = itemDate == todayYmd && now.hour >= dayStartHour;
       } else if (itemDate == nightAnchor) {
         // Only the open night cycle. Do not pull next night's early-morning
         // rows dated on the morning calendar day while this window is open.

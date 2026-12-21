@@ -3,13 +3,47 @@ import {
   formatRotaAssignmentDigestBody,
   formatRotaShiftDetailLabel,
   groupRotaAssignmentPushTargets,
+  latestNotifiedRoster,
+  londonRotaNoticeWeekStart,
   resolveNotificationShiftLabels,
+  rotaChangeIdempotencyKey,
   ROTA_ASSIGNMENT_PUSH_TYPE,
 } from './rotaAssignmentPush';
 
 describe('rotaAssignmentPush', () => {
   it('exposes the FCM data type constant', () => {
     expect(ROTA_ASSIGNMENT_PUSH_TYPE).toBe('rota_assignment_digest');
+  });
+
+  it('keeps Saturday change notices on the week that started that day', () => {
+    expect(londonRotaNoticeWeekStart('2026-12-18')).toBe('2026-12-19');
+    expect(londonRotaNoticeWeekStart('2026-12-19')).toBe('2026-12-19');
+    expect(londonRotaNoticeWeekStart('2026-12-20')).toBe('2026-12-26');
+  });
+
+  it('follows the last notified roster, including a return to an earlier plan', () => {
+    const week = '2026-12-19';
+    expect(
+      latestNotifiedRoster(
+        [
+          {
+            created_at: '2026-12-18T18:00:00Z',
+            metadata: { week_start: week, roster: 'A' },
+          },
+          {
+            created_at: '2026-12-19T10:00:00Z',
+            metadata: { week_start: week, roster: 'B' },
+          },
+        ],
+        week,
+      ),
+    ).toBe('B');
+    expect(rotaChangeIdempotencyKey(week, 'u1', 'B', 'A')).toBe(
+      'rota_change:2026-12-19:u1:B=>A',
+    );
+    expect(rotaChangeIdempotencyKey(week, 'u1', 'A', 'B')).not.toBe(
+      rotaChangeIdempotencyKey(week, 'u1', 'B', 'A'),
+    );
   });
 
   it('formats singular and plural Friday week digest bodies', () => {
