@@ -2,6 +2,58 @@
 
 export const ROTA_ASSIGNMENT_PUSH_TYPE = "rota_assignment_digest";
 
+function parseYmdUtc(ymd: string): Date | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(ymd || ""));
+  if (!match) return null;
+  return new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+}
+
+export function addDaysYmd(ymd: string, days: number): string {
+  const date = parseYmdUtc(ymd);
+  if (!date) return String(ymd || "");
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
+/** Saturday keeps the week that started that day; otherwise Saturday on or after tomorrow. */
+export function londonRotaNoticeWeekStart(londonTodayYmd: string): string {
+  const today = String(londonTodayYmd || "");
+  const date = parseYmdUtc(today);
+  if (!date) return today;
+  if (date.getUTCDay() === 6) return today;
+  const tomorrow = addDaysYmd(today, 1);
+  const tomorrowDate = parseYmdUtc(tomorrow);
+  if (!tomorrowDate) return tomorrow;
+  const add = (6 - tomorrowDate.getUTCDay() + 7) % 7;
+  return addDaysYmd(tomorrow, add);
+}
+
+export function latestNotifiedRoster(
+  rows: Array<{ created_at?: string | null; metadata?: { week_start?: string; roster?: string } | null }>,
+  weekStart: string,
+): string {
+  const wanted = String(weekStart || "");
+  const ordered = [...(rows || [])].sort((a, b) =>
+    String(b?.created_at || "").localeCompare(String(a?.created_at || "")),
+  );
+  for (const row of ordered) {
+    const meta = row?.metadata || {};
+    if (String(meta.week_start || "") !== wanted) continue;
+    const roster = String(meta.roster || "");
+    if (roster) return roster;
+  }
+  return "";
+}
+
+export function rotaChangeIdempotencyKey(
+  weekStart: string,
+  userId: string,
+  previous: string,
+  current: string,
+): string {
+  return `rota_change:${weekStart}:${userId}:${previous}=>${current}`;
+}
+
 const WEEKDAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 function weekdayShort(ymd: string): string {

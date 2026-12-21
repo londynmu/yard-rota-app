@@ -39,6 +39,9 @@ abstract class ApiClient {
     required String friendlyName,
   });
 
+  /// Re-authenticates with [password] without deleting the account.
+  Future<void> confirmPassword({required String password});
+
   /// Re-authenticates with [password], permanently deletes the signed-in
   /// user's account and signs out locally.
   Future<void> deleteAccount({required String password});

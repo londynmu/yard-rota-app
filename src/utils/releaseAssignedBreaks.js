@@ -13,7 +13,9 @@ export async function releaseAssignedBreaks(supabase, { userId, date, shiftType,
     .eq('shift_type', String(shiftType).toLowerCase());
 
   if (location) {
-    query = query.eq('location', location);
+    const quoted = `"${String(location).replace(/"/g, '')}"`;
+    // Also drop this person's rows with no yard saved, otherwise they survive unassign.
+    query = query.or(`location.eq.${quoted},location.is.null,location.eq.`);
   }
 
   const { error } = await query;

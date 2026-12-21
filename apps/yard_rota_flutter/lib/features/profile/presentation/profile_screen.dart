@@ -278,7 +278,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
         await _pushMessaging?.clearTokenForCurrentUser();
       },
     );
-    if (!deleted && mounted) setState(() => _saving = false);
+    if (!deleted && mounted) {
+      setState(() => _saving = false);
+      try {
+        await _pushMessaging?.syncTokenForCurrentUser();
+      } catch (_) {}
+    }
   }
 
   String _capitalize(String value) {

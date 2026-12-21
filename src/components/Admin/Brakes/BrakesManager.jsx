@@ -21,6 +21,7 @@ import {
   buildBreaksExportHtml,
   buildBreaksTextList,
 } from '../../../utils/breakShareExport';
+import { diffBreakAssignments } from '../../../utils/breakAssignmentSave';
 import BreakWhatsAppSendButton from './BreakWhatsAppSendButton';
 
 const ALL_LOCATIONS_VALUE = 'all';
@@ -944,10 +945,9 @@ const BrakesManager = ({ readOnly = false }) => {
         throw fetchCurrentError;
       }
 
-      // Same person and break kind stay one row. A time change updates that
-      // row so the reminder ledger still recognises the break.
-      const assignmentKey = (row) => [row.user_id, row.break_type].join('|');
-
+      // Standard kinds stay one row per person so a time change updates that
+      // row. Custom breaks are keyed by start time and duration, so a second
+      // custom slot cannot overwrite the first.
       // RLS lets a regular user touch only their own rows, so scope both sides.
       const currentAssignments = isAdmin
         ? (existingRaw || [])
@@ -956,35 +956,10 @@ const BrakesManager = ({ readOnly = false }) => {
         ? assignmentsToInsert
         : assignmentsToInsert.filter((a) => a.user_id === currentUser?.id);
 
-      const desiredKeys = new Set(desiredAssignments.map(assignmentKey));
-
-      const rowsToInsert = [];
-      const rowsToUpdate = [];
-      const currentByKey = new Map(
-        currentAssignments.map((row) => [assignmentKey(row), row]),
+      const { rowsToInsert, rowsToUpdate, idsToDelete } = diffBreakAssignments(
+        currentAssignments,
+        desiredAssignments,
       );
-      const stagedKeys = new Set();
-      for (const assignment of desiredAssignments) {
-        const key = assignmentKey(assignment);
-        if (stagedKeys.has(key)) continue;
-        stagedKeys.add(key);
-        const existing = currentByKey.get(key);
-        if (!existing) {
-          rowsToInsert.push(assignment);
-          continue;
-        }
-        const sameTime =
-          (existing.break_start_time || '').substring(0, 5) ===
-            (assignment.break_start_time || '').substring(0, 5) &&
-          existing.break_duration_minutes === assignment.break_duration_minutes;
-        if (!sameTime) {
-          rowsToUpdate.push({ id: existing.id, ...assignment });
-        }
-      }
-
-      const idsToDelete = currentAssignments
-        .filter((r) => !desiredKeys.has(assignmentKey(r)))
-        .map((r) => r.id);
 
       const currentUserIds = new Set(currentAssignments.map((r) => r.user_id));
       const currentByUser = currentAssignments.reduce((acc, r) => {

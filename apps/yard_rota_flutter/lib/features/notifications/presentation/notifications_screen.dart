@@ -13,6 +13,7 @@ import '../../../core/ui/glass_bar_surface.dart';
 import '../../../core/ui/nav_pill.dart';
 import '../../../core/ui/status_badge.dart';
 import '../../home/data/stage_one_repository.dart';
+import '../../push/push_messaging_service.dart';
 
 class NotificationsScreen extends StatefulWidget {
   const NotificationsScreen({
@@ -94,6 +95,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     }
     final open = widget.onOpenNotification;
     if (open == null || !mounted) return;
+    // Unknown types stay on the inbox. Closing it would land on a blank screen.
+    if (pushNavigationTargetForType(item.type) == null) return;
     Navigator.of(context).pop();
     open(item);
   }

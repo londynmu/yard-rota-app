@@ -126,6 +126,28 @@ void main() {
       expect(visible.where((e) => e.isActive), hasLength(1));
     });
 
+    test('afternoon break stays hidden before 07:00', () {
+      final now = DateTime(2026, 11, 24, 2, 10);
+      final visible = BreakWindowLogic.visibleBreaks(
+        now: now,
+        filters: const BreakFilters(location: 'Rugby'),
+        breaks: const [
+          ScheduledBreak(
+            id: 'aft',
+            userId: 'u1',
+            dateYmd: '2026-11-24',
+            startTime: '18:00',
+            durationMinutes: 60,
+            shift: BreakShift.afternoon,
+            firstName: 'Alice',
+            lastName: 'A',
+            location: 'Rugby',
+          ),
+        ],
+      );
+      expect(visible, isEmpty);
+    });
+
     test('unfinished afternoon break stays visible after 17:00', () {
       final now = DateTime(2026, 11, 23, 18, 10);
       final visible = BreakWindowLogic.visibleBreaks(
