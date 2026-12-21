@@ -10,6 +10,11 @@ import AttendanceStatusModal from '../components/Attendance/AttendanceStatusModa
 import { attendanceLabel, shouldUnassignAfterAttendance } from '../utils/attendanceStatus';
 import { releaseAssignedBreaks } from '../utils/releaseAssignedBreaks';
 import { londonWallDate, toLocalYmd } from '../utils/operationalDay';
+import {
+  readDigestWeekParam,
+  searchParamsWithoutDigestFilters,
+  shouldApplyDigestWeek,
+} from '../utils/weeklyRotaDigestParams';
 import { useToast } from '../components/ui/ToastContext';
 import { Sun, Moon, Cloud, X, AlertCircle, RefreshCw, MapPin, ChevronDown } from 'lucide-react';
 import { safeLocalStorage } from '../utils/safeStorage';
@@ -157,6 +162,7 @@ const WeeklyRotaPage = () => {
   });
   const [locations, setLocations] = useState([]);
   const dayRefs = useRef({});
+  const appliedDigestWeekRef = useRef(null);
   const [showWeekModal, setShowWeekModal] = useState(false);
   const [showLocationModal, setShowLocationModal] = useState(false);
   const [showShiftModal, setShowShiftModal] = useState(false);
@@ -246,16 +252,30 @@ const WeeklyRotaPage = () => {
   }, [expandedDayMobile]);
 
   useEffect(() => {
-    const week = searchParams.get('week');
+    const week = readDigestWeekParam(searchParams);
     const mine = searchParams.get('mine') === '1';
     setDigestMineOnly(mine);
-    if (week && /^\d{4}-\d{2}-\d{2}$/.test(week)) {
+    if (!week) {
+      appliedDigestWeekRef.current = null;
+    } else if (shouldApplyDigestWeek(week, appliedDigestWeekRef.current)) {
+      appliedDigestWeekRef.current = week;
       setWeekStart(getWeekStart(parseISO(week)));
     }
     if (mine) {
       setSelectedShiftType('all');
     }
   }, [searchParams]);
+
+  const clearDigestWeekFromUrl = useCallback(() => {
+    if (!readDigestWeekParam(searchParams) && searchParams.get('mine') !== '1') {
+      return;
+    }
+    const next = searchParamsWithoutDigestFilters(searchParams, {
+      dropMine: false,
+      dropWeek: true,
+    });
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams]);
 
   // Deep-link from rota planner when silent remove is blocked (<12h / active shift)
   useEffect(() => {
@@ -601,24 +621,28 @@ const WeeklyRotaPage = () => {
   // Memoized handlers for modals
   const handlePreviousWeek = useCallback(() => {
     setWeekStart(prev => addDays(prev, -7));
+    clearDigestWeekFromUrl();
     setShowWeekModal(false);
-  }, []);
+  }, [clearDigestWeekFromUrl]);
 
   const handleCurrentWeek = useCallback(() => {
     setWeekStart(getWeekStart(londonWallDate()));
+    clearDigestWeekFromUrl();
     setShowWeekModal(false);
-  }, []);
+  }, [clearDigestWeekFromUrl]);
 
   const handleNextWeek = useCallback(() => {
     setWeekStart((prev) => addDays(prev, 7));
+    clearDigestWeekFromUrl();
     setShowWeekModal(false);
-  }, []);
+  }, [clearDigestWeekFromUrl]);
 
   const clearDigestMineOnly = useCallback(() => {
     setDigestMineOnly(false);
-    if (searchParams.get('mine') !== '1') return;
-    const next = new URLSearchParams(searchParams);
-    next.delete('mine');
+    if (searchParams.get('mine') !== '1' && !readDigestWeekParam(searchParams)) {
+      return;
+    }
+    const next = searchParamsWithoutDigestFilters(searchParams);
     setSearchParams(next, { replace: true });
   }, [searchParams, setSearchParams]);
 
