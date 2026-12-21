@@ -41,7 +41,7 @@ export function londonRotaNoticeWeekStart(londonTodayYmd) {
  * Change notices must follow this, not only the original Friday digest.
  * @param {Array<{ created_at?: string, metadata?: { week_start?: string, roster?: string } }>} rows
  * @param {string} weekStart
- * @returns {string}
+ * @returns {{ found: boolean, roster: string }}
  */
 export function latestNotifiedRoster(rows, weekStart) {
   const wanted = String(weekStart || '');
@@ -51,14 +51,35 @@ export function latestNotifiedRoster(rows, weekStart) {
   for (const row of ordered) {
     const meta = row?.metadata || {};
     if (String(meta.week_start || '') !== wanted) continue;
-    const roster = String(meta.roster || '');
-    if (roster) return roster;
+    if (!Object.prototype.hasOwnProperty.call(meta, 'roster')) continue;
+    // Empty roster means the week was cleared. That is still the last notice.
+    return { found: true, roster: String(meta.roster ?? '') };
   }
-  return '';
+  return { found: false, roster: '' };
+}
+
+/** Compact digest so two full weekly rosters stay inside the btree key limit. */
+export function rosterFingerprintDigest(value) {
+  const text = String(value || '');
+  let hash = 0xcbf29ce484222325n;
+  for (let i = 0; i < text.length; i += 1) {
+    hash ^= BigInt(text.charCodeAt(i));
+    hash = (hash * 0x100000001b3n) & 0xffffffffffffffffn;
+  }
+  return `${hash.toString(16).padStart(16, '0')}:${text.length}`;
 }
 
 export function rotaChangeIdempotencyKey(weekStart, userId, previous, current) {
-  return `rota_change:${weekStart}:${userId}:${previous}=>${current}`;
+  return `rota_change:${weekStart}:${userId}:${rosterFingerprintDigest(previous)}:${rosterFingerprintDigest(current)}`;
+}
+
+/** Saturday change notices are about the week that already started. */
+export function rotaChangeNoticeBody(londonTodayYmd) {
+  const date = parseYmdUtc(londonTodayYmd);
+  if (date && date.getUTCDay() === 6) {
+    return 'Your rota for this week has changed. Open My Rota.';
+  }
+  return 'Your rota for next week has changed. Open My Rota.';
 }
 
 /**
