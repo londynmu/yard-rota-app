@@ -18,6 +18,7 @@ import {
   londonRotaNoticeWeekStart,
   mapRotaShiftDetails,
   rotaChangeIdempotencyKey,
+  rotaChangeNoticeBody,
   ROTA_ASSIGNMENT_PUSH_TYPE,
   type AssignmentPushRow,
 } from "../_shared/rotaAssignmentPush.ts";
@@ -91,17 +92,16 @@ async function sendRotaChangeNotices(
       .contains("metadata", { week_start: weekStart })
       .order("created_at", { ascending: false })
       .limit(30);
-    const previous = latestNotifiedRoster(
+    const latest = latestNotifiedRoster(
       (inboxRows || []) as Array<{
         created_at?: string | null;
         metadata?: { week_start?: string; roster?: string } | null;
       }>,
       weekStart,
-    ) || String(digestInbox[0].metadata.roster || "");
-    if (!previous) {
-      skipped += 1;
-      continue;
-    }
+    );
+    const previous = latest.found
+      ? latest.roster
+      : String(digestInbox[0].metadata.roster || "");
     const { data: slotRows } = await admin
       .from("scheduled_rota")
       .select("id,date,location,shift_type,start_time,end_time")
@@ -141,7 +141,7 @@ async function sendRotaChangeNotices(
       ? []
       : (tokenRows || []).map((item: { token: string }) => item.token).filter(Boolean);
     const title = "Rota update";
-    const body = "Your rota for next week has changed. Open My Rota.";
+    const body = rotaChangeNoticeBody(londonTodayYmd());
     let delivered = tokens.length === 0;
     for (const token of tokens) {
       const result = await sendFcmMessage({
@@ -161,7 +161,7 @@ async function sendRotaChangeNotices(
     }
     if (!delivered) continue;
 
-    await admin.from("rota_assignment_push_sends").upsert(
+    const { error: ledgerError } = await admin.from("rota_assignment_push_sends").upsert(
       {
         user_id: userId,
         scheduled_rota_id: shifts[0]?.id || row.scheduled_rota_id,
@@ -170,6 +170,11 @@ async function sendRotaChangeNotices(
       },
       { onConflict: "idempotency_key" },
     );
+    if (ledgerError) {
+      console.error("[rota-change] ledger write failed", ledgerError.message, {
+        key: changeKey,
+      });
+    }
     const inbox = await ensurePushInboxRow(admin, {
       type: ROTA_ASSIGNMENT_PUSH_TYPE,
       recipientId: userId,

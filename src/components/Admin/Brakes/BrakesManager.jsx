@@ -21,7 +21,7 @@ import {
   buildBreaksExportHtml,
   buildBreaksTextList,
 } from '../../../utils/breakShareExport';
-import { diffBreakAssignments } from '../../../utils/breakAssignmentSave';
+import { diffBreakAssignments, isPersistedBreakId } from '../../../utils/breakAssignmentSave';
 import BreakWhatsAppSendButton from './BreakWhatsAppSendButton';
 
 const ALL_LOCATIONS_VALUE = 'all';
@@ -891,6 +891,9 @@ const BrakesManager = ({ readOnly = false }) => {
         }
 
         return {
+          // Keep the saved row id so a custom time edit updates that break
+          // instead of inserting a new reminder target.
+          ...(isPersistedBreakId(assignment.id) ? { id: assignment.id } : {}),
           user_id: assignment.user_id,
           date: selectedDate,
           break_start_time: slot.start_time,

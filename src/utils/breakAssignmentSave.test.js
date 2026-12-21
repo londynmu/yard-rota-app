@@ -33,7 +33,14 @@ describe('breakAssignmentSave', () => {
     expect(breakAssignmentSaveKey(first)).not.toBe(breakAssignmentSaveKey(second));
 
     const diff = diffBreakAssignments([first], [first, second]);
-    expect(diff.rowsToInsert).toEqual([second]);
+    expect(diff.rowsToInsert).toEqual([
+      {
+        user_id: 'u1',
+        break_type: 'custom',
+        break_start_time: '14:00:00',
+        break_duration_minutes: 20,
+      },
+    ]);
     expect(diff.idsToDelete).toEqual([]);
   });
 
@@ -55,6 +62,35 @@ describe('breakAssignmentSave', () => {
     const diff = diffBreakAssignments([keep, drop], [keep]);
     expect(diff.rowsToInsert).toEqual([]);
     expect(diff.idsToDelete).toEqual(['b']);
+  });
+
+  it('updates a custom break in place when its saved row time changes', () => {
+    const existing = {
+      id: '11111111-1111-4111-8111-111111111111',
+      user_id: 'u1',
+      break_type: 'custom',
+      break_start_time: '10:00:00',
+      break_duration_minutes: 20,
+    };
+    const desired = {
+      id: existing.id,
+      user_id: 'u1',
+      break_type: 'custom',
+      break_start_time: '10:30:00',
+      break_duration_minutes: 20,
+    };
+    const diff = diffBreakAssignments([existing], [desired]);
+    expect(diff.rowsToInsert).toEqual([]);
+    expect(diff.idsToDelete).toEqual([]);
+    expect(diff.rowsToUpdate).toEqual([
+      {
+        id: existing.id,
+        user_id: 'u1',
+        break_type: 'custom',
+        break_start_time: '10:30:00',
+        break_duration_minutes: 20,
+      },
+    ]);
   });
 
   it('updates a standard break in place when only the time changes', () => {
