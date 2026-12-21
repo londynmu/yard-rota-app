@@ -307,7 +307,7 @@ class SupabaseApiClient implements ApiClient {
   }
 
   @override
-  Future<void> deleteAccount({required String password}) async {
+  Future<void> confirmPassword({required String password}) async {
     final user = _client.auth.currentUser;
     final email = user?.email;
     if (user == null || email == null || email.isEmpty) {
@@ -324,6 +324,15 @@ class SupabaseApiClient implements ApiClient {
       );
     } catch (error) {
       throw TransientNetworkException(error.toString());
+    }
+  }
+
+  @override
+  Future<void> deleteAccount({required String password}) async {
+    await confirmPassword(password: password);
+    final user = _client.auth.currentUser;
+    if (user == null) {
+      throw const UnauthorizedException('User session not found.');
     }
 
     try {

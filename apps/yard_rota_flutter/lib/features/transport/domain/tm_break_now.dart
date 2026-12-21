@@ -63,7 +63,7 @@ bool tmBreakBelongsToOpenWindow({
     return date == today && !inNight;
   }
   if (shift == 'afternoon') {
-    return date == today;
+    return date == today && now.hour >= BreakWindowLogic.dayStartHour;
   }
   if (shift == 'night') {
     return date == nightStart;

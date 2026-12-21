@@ -368,21 +368,35 @@ class PushMessagingService {
       'platform': platform,
       'updated_at': now,
     };
-    try {
-      await client.rpc(
-        'claim_device_token',
-        params: <String, dynamic>{
-          'p_token': token,
-          'p_platform': platform,
-        },
-      );
-    } catch (error) {
-      debugPrint('FCM token claim failed, falling back to own-row upsert: $error');
+    Object? claimError;
+    for (var attempt = 0; attempt < 2; attempt++) {
       try {
-        await client.from('device_tokens').upsert(row, onConflict: 'token');
-      } catch (fallbackError) {
-        debugPrint('FCM token upsert failed: $fallbackError');
+        await client.rpc(
+          'claim_device_token',
+          params: <String, dynamic>{
+            'p_token': token,
+            'p_platform': platform,
+          },
+        );
+        return;
+      } catch (error) {
+        claimError = error;
       }
+    }
+    debugPrint('FCM token claim failed, falling back to own-row upsert: $claimError');
+    try {
+      await client.from('device_tokens').upsert(row, onConflict: 'token');
+    } catch (fallbackError) {
+      debugPrint('FCM token upsert failed: $fallbackError');
+      rethrow;
+    }
+    final owned = await client
+        .from('device_tokens')
+        .select('user_id')
+        .eq('token', token)
+        .maybeSingle();
+    if (owned == null || owned['user_id']?.toString() != userId) {
+      throw StateError('Device token is still registered to another account');
     }
   }
 

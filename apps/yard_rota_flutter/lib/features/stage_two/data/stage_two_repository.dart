@@ -501,7 +501,11 @@ class StageTwoRepository {
         .eq('date', date)
         .eq('shift_type', shiftType);
     if (location != null && location.isNotEmpty) {
-      breaks = breaks.eq('location', location);
+      final quoted = location.replaceAll('"', '');
+      // Also drop this person's rows with no yard saved.
+      breaks = breaks.or(
+        'location.eq."$quoted",location.is.null,location.eq.',
+      );
     }
     await breaks;
   }

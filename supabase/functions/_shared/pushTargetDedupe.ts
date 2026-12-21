@@ -29,7 +29,7 @@ export function dedupePushTargetsByIdempotencyKey<T extends TokenRow>(
       });
       continue;
     }
-    if (!existing.fcm_tokens.includes(token)) {
+    if (token && !existing.fcm_tokens.includes(token)) {
       existing.fcm_tokens.push(token);
     }
   }

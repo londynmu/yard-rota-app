@@ -125,6 +125,26 @@ void main() {
       final now = DateTime(2026, 11, 24, 0, 6);
       expect(tmBreakQueryDates(now), ['2026-11-23', '2026-11-24']);
     });
+
+    test('afternoon break stays hidden before 07:00', () {
+      final now = DateTime(2026, 11, 24, 2, 10);
+      expect(
+        tmBreakBelongsToOpenWindow(
+          shiftType: 'afternoon',
+          dateYmd: '2026-11-24',
+          now: now,
+        ),
+        isFalse,
+      );
+      expect(
+        tmBreakBelongsToOpenWindow(
+          shiftType: 'afternoon',
+          dateYmd: '2026-11-24',
+          now: DateTime(2026, 11, 24, 18, 10),
+        ),
+        isTrue,
+      );
+    });
   });
 
   group('tmBuildLiveBreakBoardView', () {

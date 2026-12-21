@@ -12,6 +12,10 @@ function mockSupabase({ error = null } = {}) {
       calls.push(['eq', column, value]);
       return query;
     },
+    or(filter) {
+      calls.push(['or', filter]);
+      return query;
+    },
     then(resolve, reject) {
       return Promise.resolve({ error }).then(resolve, reject);
     },
@@ -43,7 +47,7 @@ describe('releaseAssignedBreaks', () => {
       ['eq', 'user_id', 'user-1'],
       ['eq', 'date', '2026-12-21'],
       ['eq', 'shift_type', 'afternoon'],
-      ['eq', 'location', 'Rugby'],
+      ['or', 'location.eq."Rugby",location.is.null,location.eq.'],
     ]);
   });
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   DAY_WINDOW_START_HOUR,
+  afternoonBreakBelongsToOpenWindow,
   getEffectiveTodayYmd,
   getNightStartYmd,
   getSuggestedBreakContext,
@@ -118,5 +119,22 @@ describe('resolveBreakManagerContext with sticky Night+yesterday', () => {
     expect(
       resolveBreakManagerContext('2026-08-08', 'Afternoon', at('2026-08-09', 14, 0))
     ).toEqual({ date: '2026-08-09', shift: 'Afternoon' });
+  });
+});
+
+describe('afternoonBreakBelongsToOpenWindow', () => {
+  it('hides today afternoon breaks before 07:00 while the night cycle is open', () => {
+    expect(
+      afternoonBreakBelongsToOpenWindow('2026-08-09', at('2026-08-09', 2, 0)),
+    ).toBe(false);
+  });
+
+  it('keeps today afternoon breaks from 07:00 and after 17:00', () => {
+    expect(
+      afternoonBreakBelongsToOpenWindow('2026-08-09', at('2026-08-09', 8, 0)),
+    ).toBe(true);
+    expect(
+      afternoonBreakBelongsToOpenWindow('2026-08-09', at('2026-08-09', 18, 0)),
+    ).toBe(true);
   });
 });

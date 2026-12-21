@@ -2,9 +2,17 @@ import 'dart:math' as math;
 
 import '../../../core/local_db/app_local_database.dart';
 import '../../../core/network/api_client.dart';
+import '../../../core/network/network_policy.dart';
 import '../../../core/network/perf_metrics.dart';
 import '../../../core/network/retry_executor.dart';
 import '../domain/stats_models.dart';
+
+Duration statsFetchTimeout(StatsRangeFilter range) {
+  if (range == StatsRangeFilter.all) {
+    return NetworkPolicy.statsAllTimeRequestTimeout;
+  }
+  return NetworkPolicy.requestTimeout;
+}
 
 class StatsRepository {
   StatsRepository({
@@ -56,6 +64,7 @@ class StatsRepository {
     final remote = await PerfMetrics.track(
       'stats.fetch',
       () => RetryExecutor.run(
+        requestTimeout: statsFetchTimeout(range),
         task: () => _apiClient.getStatsPerformance(
           startYmd: request.startYmd,
           endYmd: request.endYmd,

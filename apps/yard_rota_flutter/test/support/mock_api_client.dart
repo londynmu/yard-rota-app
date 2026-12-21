@@ -143,7 +143,18 @@ class MockApiClient implements ApiClient {
   }
 
   @override
+  Future<void> confirmPassword({required String password}) async {
+    await Future<void>.delayed(const Duration(milliseconds: 40));
+    if (password != 'yard123') {
+      throw const AccountDeletionException(
+        AccountDeletionFailure.incorrectPassword,
+      );
+    }
+  }
+
+  @override
   Future<void> deleteAccount({required String password}) async {
+    await confirmPassword(password: password);
     await Future<void>.delayed(const Duration(milliseconds: 80));
   }
 

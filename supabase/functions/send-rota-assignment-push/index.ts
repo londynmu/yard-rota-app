@@ -10,10 +10,15 @@ import {
   type ServiceAccount,
 } from "../_shared/fcm.ts";
 import {
+  addDaysYmd,
   formatRotaAssignmentDigestBody,
   formatRotaDigestInboxMessage,
   groupRotaAssignmentPushTargets,
+  latestNotifiedRoster,
+  londonRotaNoticeWeekStart,
   mapRotaShiftDetails,
+  rotaChangeIdempotencyKey,
+  rotaChangeNoticeBody,
   ROTA_ASSIGNMENT_PUSH_TYPE,
   type AssignmentPushRow,
 } from "../_shared/rotaAssignmentPush.ts";
@@ -30,20 +35,17 @@ function rosterFingerprint(
     .join(";");
 }
 
-function londonNextWeekStart(now = new Date()): string {
-  const london = new Intl.DateTimeFormat("en-CA", {
+function londonTodayYmd(now = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", {
     timeZone: "Europe/London",
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
   }).format(now);
-  const tomorrow = addDaysYmd(london, 1);
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(tomorrow);
-  if (!match) return tomorrow;
-  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
-  const dow = date.getUTCDay();
-  const add = (6 - dow + 7) % 7;
-  return addDaysYmd(tomorrow, add);
+}
+
+function londonNextWeekStart(now = new Date()): string {
+  return londonRotaNoticeWeekStart(londonTodayYmd(now));
 }
 
 async function sendRotaChangeNotices(
@@ -71,18 +73,35 @@ async function sendRotaChangeNotices(
   let skipped = 0;
   for (const row of sentDigests || []) {
     const userId = String(row.user_id);
-    const { data: inboxRows } = await admin
+    const { data: digestInbox } = await admin
       .from("notifications")
       .select("metadata")
       .eq("recipient_id", userId)
       .eq("type", ROTA_ASSIGNMENT_PUSH_TYPE)
       .contains("metadata", { idempotency_key: `${digestKeyPrefix}${userId}` })
       .limit(1);
-    const previous = String(inboxRows?.[0]?.metadata?.roster || "");
-    if (!previous) {
+    if (!digestInbox?.[0]?.metadata?.roster) {
       skipped += 1;
       continue;
     }
+    const { data: inboxRows } = await admin
+      .from("notifications")
+      .select("metadata,created_at")
+      .eq("recipient_id", userId)
+      .eq("type", ROTA_ASSIGNMENT_PUSH_TYPE)
+      .contains("metadata", { week_start: weekStart })
+      .order("created_at", { ascending: false })
+      .limit(30);
+    const latest = latestNotifiedRoster(
+      (inboxRows || []) as Array<{
+        created_at?: string | null;
+        metadata?: { week_start?: string; roster?: string } | null;
+      }>,
+      weekStart,
+    );
+    const previous = latest.found
+      ? latest.roster
+      : String(digestInbox[0].metadata.roster || "");
     const { data: slotRows } = await admin
       .from("scheduled_rota")
       .select("id,date,location,shift_type,start_time,end_time")
@@ -97,7 +116,7 @@ async function sendRotaChangeNotices(
       skipped += 1;
       continue;
     }
-    const changeKey = `rota_change:${weekStart}:${userId}:${current}`;
+    const changeKey = rotaChangeIdempotencyKey(weekStart, userId, previous, current);
     const { data: already } = await admin
       .from("rota_assignment_push_sends")
       .select("id")
@@ -122,7 +141,7 @@ async function sendRotaChangeNotices(
       ? []
       : (tokenRows || []).map((item: { token: string }) => item.token).filter(Boolean);
     const title = "Rota update";
-    const body = "Your rota for next week has changed. Open My Rota.";
+    const body = rotaChangeNoticeBody(londonTodayYmd());
     let delivered = tokens.length === 0;
     for (const token of tokens) {
       const result = await sendFcmMessage({
@@ -142,7 +161,7 @@ async function sendRotaChangeNotices(
     }
     if (!delivered) continue;
 
-    await admin.from("rota_assignment_push_sends").upsert(
+    const { error: ledgerError } = await admin.from("rota_assignment_push_sends").upsert(
       {
         user_id: userId,
         scheduled_rota_id: shifts[0]?.id || row.scheduled_rota_id,
@@ -151,6 +170,11 @@ async function sendRotaChangeNotices(
       },
       { onConflict: "idempotency_key" },
     );
+    if (ledgerError) {
+      console.error("[rota-change] ledger write failed", ledgerError.message, {
+        key: changeKey,
+      });
+    }
     const inbox = await ensurePushInboxRow(admin, {
       type: ROTA_ASSIGNMENT_PUSH_TYPE,
       recipientId: userId,
@@ -179,13 +203,6 @@ async function sendRotaChangeNotices(
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     },
   );
-}
-
-function addDaysYmd(ymd: string, days: number): string {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd);
-  if (!match) return ymd;
-  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]) + days));
-  return date.toISOString().slice(0, 10);
 }
 
 serve(async (req) => {

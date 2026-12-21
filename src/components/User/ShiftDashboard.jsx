@@ -11,6 +11,7 @@ import {
 import {
   DAY_WINDOW_START_HOUR,
   NIGHT_WINDOW_START_HOUR,
+  afternoonBreakBelongsToOpenWindow,
   getNightStartYmd as getNightStartYmdUtil,
   isInNightWindow as isInNightWindowUtil,
   toLocalYmd as toLocalYmdUtil,
@@ -401,8 +402,9 @@ export default function ShiftDashboard({
             return b.date === today && !inNightWindow;
           }
           if (b.shift_type === 'afternoon') {
-            // Afternoon breaks run 18:00–21:00, after the night window opens.
-            return b.date === today;
+            // Afternoon breaks run 18:00–21:00. Hide them before 07:00 while
+            // the previous night cycle is still open.
+            return afternoonBreakBelongsToOpenWindow(b.date, now);
           }
           if (b.shift_type === 'night') {
             // Only the open night cycle (night start date). Do not show the next

@@ -4,6 +4,84 @@
 
 export const ROTA_ASSIGNMENT_PUSH_TYPE = 'rota_assignment_digest';
 
+function parseYmdUtc(ymd) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(ymd || ''));
+  if (!match) return null;
+  return new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+}
+
+export function addDaysYmd(ymd, days) {
+  const date = parseYmdUtc(ymd);
+  if (!date) return String(ymd || '');
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
+/**
+ * Sat→Fri week used by Friday digest retries and Saturday change notices.
+ * Saturday keeps the week that started that day. Other days use the Saturday
+ * on or after tomorrow, matching the Friday "next week" digest.
+ * @param {string} londonTodayYmd
+ * @returns {string}
+ */
+export function londonRotaNoticeWeekStart(londonTodayYmd) {
+  const today = String(londonTodayYmd || '');
+  const date = parseYmdUtc(today);
+  if (!date) return today;
+  if (date.getUTCDay() === 6) return today;
+  const tomorrow = addDaysYmd(today, 1);
+  const tomorrowDate = parseYmdUtc(tomorrow);
+  if (!tomorrowDate) return tomorrow;
+  const add = (6 - tomorrowDate.getUTCDay() + 7) % 7;
+  return addDaysYmd(tomorrow, add);
+}
+
+/**
+ * Last roster the user was told about for this Sat→Fri week.
+ * Change notices must follow this, not only the original Friday digest.
+ * @param {Array<{ created_at?: string, metadata?: { week_start?: string, roster?: string } }>} rows
+ * @param {string} weekStart
+ * @returns {{ found: boolean, roster: string }}
+ */
+export function latestNotifiedRoster(rows, weekStart) {
+  const wanted = String(weekStart || '');
+  const ordered = [...(rows || [])].sort((a, b) =>
+    String(b?.created_at || '').localeCompare(String(a?.created_at || '')),
+  );
+  for (const row of ordered) {
+    const meta = row?.metadata || {};
+    if (String(meta.week_start || '') !== wanted) continue;
+    if (!Object.prototype.hasOwnProperty.call(meta, 'roster')) continue;
+    // Empty roster means the week was cleared. That is still the last notice.
+    return { found: true, roster: String(meta.roster ?? '') };
+  }
+  return { found: false, roster: '' };
+}
+
+/** Compact digest so two full weekly rosters stay inside the btree key limit. */
+export function rosterFingerprintDigest(value) {
+  const text = String(value || '');
+  let hash = 0xcbf29ce484222325n;
+  for (let i = 0; i < text.length; i += 1) {
+    hash ^= BigInt(text.charCodeAt(i));
+    hash = (hash * 0x100000001b3n) & 0xffffffffffffffffn;
+  }
+  return `${hash.toString(16).padStart(16, '0')}:${text.length}`;
+}
+
+export function rotaChangeIdempotencyKey(weekStart, userId, previous, current) {
+  return `rota_change:${weekStart}:${userId}:${rosterFingerprintDigest(previous)}:${rosterFingerprintDigest(current)}`;
+}
+
+/** Saturday change notices are about the week that already started. */
+export function rotaChangeNoticeBody(londonTodayYmd) {
+  const date = parseYmdUtc(londonTodayYmd);
+  if (date && date.getUTCDay() === 6) {
+    return 'Your rota for this week has changed. Open My Rota.';
+  }
+  return 'Your rota for next week has changed. Open My Rota.';
+}
+
 /**
  * Friday Sat→Fri week digest copy (own shifts only).
  * @param {number} count

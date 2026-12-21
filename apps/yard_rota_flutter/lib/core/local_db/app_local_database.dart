@@ -621,10 +621,11 @@ class AppLocalDatabase extends GeneratedDatabase {
     required StatsRemoteSnapshot snapshot,
   }) async {
     final fetchedAtMs = snapshot.fetchedAt.millisecondsSinceEpoch;
+    final replaceAllHistory = startYmd == null && endYmd == null;
     await transaction(() async {
-      if (startYmd == null && endYmd == null) {
-        await customStatement('DELETE FROM stats_performance_local');
-      } else {
+      // Day / week / month still replace only their date window.
+      // All Time upserts in place so a failed write keeps the previous cache.
+      if (!replaceAllHistory) {
         final conditions = <String>[];
         final args = <Object>[];
         if (startYmd != null) {
@@ -674,6 +675,13 @@ class AppLocalDatabase extends GeneratedDatabase {
             record.numberOfFullLocations,
             fetchedAtMs,
           ],
+        );
+      }
+
+      if (replaceAllHistory) {
+        await customStatement(
+          'DELETE FROM stats_performance_local WHERE fetched_at != ?',
+          [fetchedAtMs],
         );
       }
     });

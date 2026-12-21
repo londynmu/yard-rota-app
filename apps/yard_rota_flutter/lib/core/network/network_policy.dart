@@ -3,6 +3,9 @@ class NetworkPolicy {
 
   static const Duration requestTimeout = Duration(milliseconds: 1800);
 
+  /// All Time stats download pages thousands of performance rows.
+  static const Duration statsAllTimeRequestTimeout = Duration(seconds: 30);
+
   /// Auth (password grant) can be slower on cold TLS / mobile networks than REST reads.
   static const Duration authRequestTimeout = Duration(seconds: 25);
   static const int maxRetryAttempts = 2;

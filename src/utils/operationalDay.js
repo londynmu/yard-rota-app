@@ -80,6 +80,16 @@ export function isInNightWindow(now = new Date()) {
   return hour >= NIGHT_WINDOW_START_HOUR || hour < DAY_WINDOW_START_HOUR;
 }
 
+/**
+ * Afternoon slots are 18:00–21:00 on the calendar day.
+ * Before 07:00 the previous night is still open, so that day's afternoon
+ * list has not started yet. From 17:00 unfinished afternoon rows stay visible.
+ */
+export function afternoonBreakBelongsToOpenWindow(dateYmd, now = new Date()) {
+  const clock = londonWallClock(now);
+  return String(dateYmd || '') === clock.ymd && clock.hour >= DAY_WINDOW_START_HOUR;
+}
+
 /** Calendar date on which the current (or upcoming tonight) night cycle starts. */
 export function getNightStartYmd(now = new Date()) {
   const clock = londonWallClock(now);

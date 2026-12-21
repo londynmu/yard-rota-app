@@ -25,6 +25,27 @@ Future<bool> confirmAndDeleteAccount(
   if (password == null || password.isEmpty || !context.mounted) return false;
 
   try {
+    await apiClient.confirmPassword(password: password);
+  } on AccountDeletionException catch (error) {
+    if (context.mounted) {
+      AppToast.error(context, switch (error.reason) {
+        AccountDeletionFailure.incorrectPassword =>
+          'Incorrect password. Try again.',
+        AccountDeletionFailure.reauthRequired =>
+          'Please confirm your password again to delete your account.',
+        AccountDeletionFailure.lastAdmin =>
+          'You are the only administrator. Assign another admin first.',
+      });
+    }
+    return false;
+  } catch (_) {
+    if (context.mounted) {
+      AppToast.error(context, 'Could not delete your account. Try again.');
+    }
+    return false;
+  }
+
+  try {
     await beforeDelete?.call();
   } catch (_) {}
 
