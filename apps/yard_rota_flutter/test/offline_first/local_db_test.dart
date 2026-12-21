@@ -117,5 +117,125 @@ void main() {
       );
       expect(cleared, isNull);
     });
+
+    test(
+      'upserts All Time history and drops rows missing from the new snapshot',
+      () async {
+        final db = AppLocalDatabase.inMemory();
+        const profile = StatsProfileSnapshot(
+          userId: 'u1',
+          firstName: 'Ava',
+          lastName: 'Day',
+          yardSystemId: 'Y001',
+          shiftPreference: 'day',
+        );
+
+        await db.writeStatsSnapshot(
+          rangeKey: 'last_day:latest:2026-05-15:2026-05-18',
+          startYmd: '2026-05-15',
+          endYmd: '2026-05-18',
+          snapshot: StatsRemoteSnapshot(
+            records: const [
+              StatsPerformanceRecord(
+                userId: 'u1',
+                reportDateYmd: '2026-05-18',
+                numberOfMoves: 12,
+                avgTimeToCollect: '1:30',
+                avgTimeToTravel: '2:45',
+                numberOfFullLocations: 1,
+                profile: profile,
+              ),
+            ],
+            currentProfile: profile,
+            fetchedAt: DateTime(2026, 5, 18, 6, 30),
+          ),
+        );
+
+        await db.writeStatsSnapshot(
+          rangeKey: 'all',
+          startYmd: null,
+          endYmd: null,
+          snapshot: StatsRemoteSnapshot(
+            records: const [
+              StatsPerformanceRecord(
+                userId: 'u1',
+                reportDateYmd: '2026-05-17',
+                numberOfMoves: 8,
+                avgTimeToCollect: '1:10',
+                avgTimeToTravel: '2:10',
+                numberOfFullLocations: 1,
+                profile: profile,
+              ),
+              StatsPerformanceRecord(
+                userId: 'u1',
+                reportDateYmd: '2026-05-18',
+                numberOfMoves: 20,
+                avgTimeToCollect: '1:20',
+                avgTimeToTravel: '2:20',
+                numberOfFullLocations: 2,
+                profile: profile,
+              ),
+            ],
+            currentProfile: profile,
+            fetchedAt: DateTime(2026, 5, 19, 7),
+          ),
+        );
+
+        final allHistory = await db.readStatsSnapshot(
+          rangeKey: 'all',
+          startYmd: null,
+          endYmd: null,
+          currentUserId: 'u1',
+        );
+        expect(allHistory, isNotNull);
+        expect(allHistory!.records, hasLength(2));
+        expect(
+          allHistory.records
+              .firstWhere((row) => row.reportDateYmd == '2026-05-18')
+              .numberOfMoves,
+          20,
+        );
+
+        final lastDay = await db.readStatsSnapshot(
+          rangeKey: 'last_day:latest:2026-05-15:2026-05-18',
+          startYmd: '2026-05-15',
+          endYmd: '2026-05-18',
+          currentUserId: 'u1',
+        );
+        expect(lastDay, isNotNull);
+        expect(lastDay!.records, hasLength(2));
+
+        await db.writeStatsSnapshot(
+          rangeKey: 'all',
+          startYmd: null,
+          endYmd: null,
+          snapshot: StatsRemoteSnapshot(
+            records: const [
+              StatsPerformanceRecord(
+                userId: 'u1',
+                reportDateYmd: '2026-05-18',
+                numberOfMoves: 21,
+                avgTimeToCollect: '1:20',
+                avgTimeToTravel: '2:20',
+                numberOfFullLocations: 2,
+                profile: profile,
+              ),
+            ],
+            currentProfile: profile,
+            fetchedAt: DateTime(2026, 5, 20, 7),
+          ),
+        );
+
+        final pruned = await db.readStatsSnapshot(
+          rangeKey: 'all',
+          startYmd: null,
+          endYmd: null,
+          currentUserId: 'u1',
+        );
+        expect(pruned!.records, hasLength(1));
+        expect(pruned.records.single.reportDateYmd, '2026-05-18');
+        expect(pruned.records.single.numberOfMoves, 21);
+      },
+    );
   });
 }
