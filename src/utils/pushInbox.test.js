@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { buildPushInboxInsert } from './pushInbox';
+import { buildPushInboxInsert, isUniqueInboxConflict } from './pushInbox';
 
 /** Mirrors Edge `recordPushInboxRow` insert shape for a mock client. */
 async function recordPushInboxRow(admin, input) {
@@ -88,5 +88,12 @@ describe('recordPushInboxRow (mock client)', () => {
     });
 
     expect(result).toEqual({ ok: false, error: 'boom' });
+  });
+});
+
+describe('isUniqueInboxConflict', () => {
+  it('treats a duplicate key as the same card already saved', () => {
+    expect(isUniqueInboxConflict({ code: '23505', message: 'duplicate key' })).toBe(true);
+    expect(isUniqueInboxConflict({ message: 'boom' })).toBe(false);
   });
 });

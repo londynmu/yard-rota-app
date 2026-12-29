@@ -486,9 +486,14 @@ class StageOneRepository {
   }
 
   Future<List<StageOneNotification>> loadNotifications() async {
+    final userId = _client.auth.currentUser?.id;
+    if (userId == null || userId.isEmpty) {
+      return const <StageOneNotification>[];
+    }
     final rows = await _client
         .from('notifications')
         .select('id,title,message,type,is_read,created_at,metadata')
+        .eq('recipient_id', userId)
         .order('created_at', ascending: false)
         .limit(100);
     final mapped = rows
@@ -542,19 +547,25 @@ class StageOneRepository {
 
   Future<void> markNotificationsRead(List<String> ids) async {
     if (ids.isEmpty) return;
+    final userId = _client.auth.currentUser?.id;
+    if (userId == null || userId.isEmpty) return;
     await _client
         .from('notifications')
         .update({'is_read': true})
-        .inFilter('id', ids);
+        .inFilter('id', ids)
+        .eq('recipient_id', userId);
   }
 
   /// Deletes own inbox rows that are already read (RLS scopes by recipient).
   Future<void> deleteReadNotifications(List<String> ids) async {
     if (ids.isEmpty) return;
+    final userId = _client.auth.currentUser?.id;
+    if (userId == null || userId.isEmpty) return;
     await _client
         .from('notifications')
         .delete()
         .inFilter('id', ids)
+        .eq('recipient_id', userId)
         .eq('is_read', true);
   }
 

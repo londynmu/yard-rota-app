@@ -22,7 +22,10 @@ import {
   ROTA_ASSIGNMENT_PUSH_TYPE,
   type AssignmentPushRow,
 } from "../_shared/rotaAssignmentPush.ts";
-import { ensurePushInboxRow } from "../_shared/pushInbox.ts";
+import {
+  ensurePushInboxRow,
+  markLedgerInboxWritten,
+} from "../_shared/pushInbox.ts";
 
 const MAX_USERS_PER_RUN = 500;
 
@@ -192,6 +195,12 @@ async function sendRotaChangeNotices(
       console.error("[rota-change] inbox write failed", inbox.error, {
         key: changeKey,
       });
+    } else {
+      await markLedgerInboxWritten(
+        admin,
+        "rota_assignment_push_sends",
+        changeKey,
+      );
     }
     sent += 1;
   }
@@ -361,6 +370,12 @@ serve(async (req) => {
         console.error("[rota-digest] inbox write failed", inbox.error, {
           key: weekKey,
         });
+      } else {
+        await markLedgerInboxWritten(
+          admin,
+          "rota_assignment_push_sends",
+          weekKey,
+        );
       }
       slotsMarked += 1;
       continue;
@@ -380,11 +395,19 @@ serve(async (req) => {
   }
 
   const retryWeek = londonNextWeekStart();
-  const { data: sentDigests } = await admin
+  const { data: sentDigests, error: retryError } = await admin
     .from("rota_assignment_push_sends")
-    .select("user_id,idempotency_key")
+    .select("user_id,idempotency_key,inbox_written_at")
     .eq("status", "sent")
+    .is("inbox_written_at", null)
     .like("idempotency_key", `rota_digest:${retryWeek}:%`);
+  if (retryError) {
+    console.error("[rota-digest] inbox retry ledger read failed", retryError.message);
+    return new Response(JSON.stringify({ error: retryError.message }), {
+      status: 500,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
   for (const row of sentDigests || []) {
     const key = String(row.idempotency_key || "");
     const weekStart = key.split(":")[1] || "";
@@ -417,7 +440,9 @@ serve(async (req) => {
     });
     if (!inbox.ok) {
       console.error("[rota-digest] inbox retry failed", inbox.error, { key });
+      continue;
     }
+    await markLedgerInboxWritten(admin, "rota_assignment_push_sends", key);
   }
 
   return new Response(

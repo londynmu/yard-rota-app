@@ -8,7 +8,10 @@ import {
   loadFirebaseServiceAccount,
   sendFcmMessage,
 } from "../_shared/fcm.ts";
-import { ensurePushInboxRow } from "../_shared/pushInbox.ts";
+import {
+  ensurePushInboxRow,
+  markLedgerInboxWritten,
+} from "../_shared/pushInbox.ts";
 import { dedupePushTargetsByIdempotencyKey } from "../_shared/pushTargetDedupe.ts";
 
 const MAX_SENDS_PER_RUN = 500;
@@ -133,6 +136,12 @@ serve(async (req) => {
         console.error("[precheck-push] inbox write failed", inbox.error, {
           key: row.idempotency_key,
         });
+      } else {
+        await markLedgerInboxWritten(
+          admin,
+          "precheck_push_sends",
+          row.idempotency_key,
+        );
       }
       continue;
     }
@@ -151,11 +160,19 @@ serve(async (req) => {
   }
 
   const since = new Date(Date.now() - 12 * 60 * 60 * 1000).toISOString();
-  const { data: sentRows } = await admin
+  const { data: sentRows, error: retryError } = await admin
     .from("precheck_push_sends")
-    .select("user_id,rota_id,idempotency_key")
+    .select("user_id,rota_id,idempotency_key,inbox_written_at")
     .eq("status", "sent")
+    .is("inbox_written_at", null)
     .gte("created_at", since);
+  if (retryError) {
+    console.error("[precheck-push] inbox retry ledger read failed", retryError.message);
+    return new Response(JSON.stringify({ error: retryError.message }), {
+      status: 500,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
   for (const row of sentRows || []) {
     const inbox = await ensurePushInboxRow(admin, {
       type: "precheck_reminder",
@@ -171,7 +188,13 @@ serve(async (req) => {
       console.error("[precheck-push] inbox retry failed", inbox.error, {
         key: row.idempotency_key,
       });
+      continue;
     }
+    await markLedgerInboxWritten(
+      admin,
+      "precheck_push_sends",
+      String(row.idempotency_key),
+    );
   }
 
   return new Response(

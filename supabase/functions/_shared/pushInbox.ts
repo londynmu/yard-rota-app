@@ -20,6 +20,8 @@ export type PushInboxInsertRow = {
   is_read: false;
 };
 
+type InboxError = { code?: string; message?: string } | null;
+
 /** Pure payload builder — easy to unit-test without Deno/Supabase. */
 export function buildPushInboxInsert(input: PushInboxInput): PushInboxInsertRow {
   return {
@@ -30,6 +32,13 @@ export function buildPushInboxInsert(input: PushInboxInput): PushInboxInsertRow 
     metadata: input.metadata ?? {},
     is_read: false,
   };
+}
+
+export function isUniqueInboxConflict(error: InboxError): boolean {
+  if (!error) return false;
+  if (error.code === "23505") return true;
+  const message = String(error.message || "").toLowerCase();
+  return message.includes("duplicate") || message.includes("unique");
 }
 
 // Supabase client typing differs between Edge runtimes; keep the helper loose.
@@ -43,6 +52,7 @@ export async function recordPushInboxRow(
   const row = buildPushInboxInsert(input);
   const { error } = await admin.from("notifications").insert(row);
   if (error) {
+    if (isUniqueInboxConflict(error)) return { ok: true };
     console.error("[pushInbox] insert failed", error.message, {
       type: input.type,
       recipientId: input.recipientId,
@@ -76,4 +86,24 @@ export async function ensurePushInboxRow(
     if (data?.length) return { ok: true };
   }
   return recordPushInboxRow(admin, input);
+}
+
+/** Remember that this send already wrote its card, so a delete stays deleted. */
+export async function markLedgerInboxWritten(
+  admin: InboxClient,
+  table: string,
+  idempotencyKey: string,
+): Promise<void> {
+  if (!idempotencyKey) return;
+  const { error } = await admin
+    .from(table)
+    .update({ inbox_written_at: new Date().toISOString() })
+    .eq("idempotency_key", idempotencyKey)
+    .is("inbox_written_at", null);
+  if (error) {
+    console.error("[pushInbox] inbox_written_at update failed", error.message, {
+      table,
+      key: idempotencyKey,
+    });
+  }
 }

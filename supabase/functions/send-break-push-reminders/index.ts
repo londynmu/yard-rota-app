@@ -1,4 +1,4 @@
-// Cron / admin: FCM break reminders (T-10 and T-5 before end) in Europe/London.
+// Cron / admin: FCM break reminders (T-10, start, and T-5 before end) in Europe/London.
 // Gate: requireAdminOrCron. Secret: FIREBASE_SERVICE_ACCOUNT (full JSON).
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
@@ -8,11 +8,14 @@ import {
   loadFirebaseServiceAccount,
   sendFcmMessage,
 } from "../_shared/fcm.ts";
-import { ensurePushInboxRow } from "../_shared/pushInbox.ts";
+import {
+  ensurePushInboxRow,
+  markLedgerInboxWritten,
+} from "../_shared/pushInbox.ts";
 import { dedupePushTargetsByIdempotencyKey } from "../_shared/pushTargetDedupe.ts";
 
 // One minute can hold more than 50 due reminders. Dropping the rest skips
-// a T-10 / T-5 that will not come back after the two-minute window.
+// a T-10 / start / T-5 that will not come back after the short window.
 const MAX_SENDS_PER_RUN = 500;
 
 type TargetRow = {
@@ -39,11 +42,26 @@ function breakBody(kind: string, hm: string): string {
   if (kind === "t5_end") {
     return `Your break ends in 5 minutes (${hm})`;
   }
-  // Legacy 'start' until migration 20261204010000 is applied.
   if (kind === "start") {
     return `Your break starts now (${hm})`;
   }
   return `Your break starts in 10 minutes (${hm})`;
+}
+
+function durationMinutes(value: unknown): number {
+  if (value == null || value === "") return 30;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : 30;
+}
+
+function currentBreakHm(
+  kind: string,
+  breakRow: { break_start_time?: string | null; break_duration_minutes?: number | null },
+): string {
+  const startHm = String(breakRow.break_start_time || "").slice(0, 5);
+  if (!/^\d{2}:\d{2}$/.test(startHm)) return "";
+  if (kind !== "t5_end") return startHm;
+  return addMinutesHm(startHm, durationMinutes(breakRow.break_duration_minutes));
 }
 
 serve(async (req) => {
@@ -156,6 +174,7 @@ serve(async (req) => {
           kind: row.kind,
           status: "sent",
           idempotency_key: row.idempotency_key,
+          reminder_hm: row.start_hm,
         },
         { onConflict: "idempotency_key" },
       );
@@ -175,6 +194,12 @@ serve(async (req) => {
         console.error("[break-push] inbox write failed", inbox.error, {
           key: row.idempotency_key,
         });
+      } else {
+        await markLedgerInboxWritten(
+          admin,
+          "break_push_sends",
+          row.idempotency_key,
+        );
       }
       continue;
     }
@@ -187,6 +212,7 @@ serve(async (req) => {
         kind: row.kind,
         status: "failed",
         idempotency_key: row.idempotency_key,
+        reminder_hm: row.start_hm,
         error_message: lastError.slice(0, 500),
       },
       { onConflict: "idempotency_key" },
@@ -194,22 +220,42 @@ serve(async (req) => {
   }
 
   const since = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
-  const { data: sentRows } = await admin
+  const { data: sentRows, error: retryError } = await admin
     .from("break_push_sends")
-    .select("user_id,break_id,kind,idempotency_key")
+    .select("user_id,break_id,kind,idempotency_key,inbox_written_at,reminder_hm")
     .eq("status", "sent")
+    .is("inbox_written_at", null)
     .gte("created_at", since);
+  if (retryError) {
+    console.error("[break-push] inbox retry ledger read failed", retryError.message);
+    return new Response(JSON.stringify({ error: retryError.message }), {
+      status: 500,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
   for (const row of sentRows || []) {
     const kind = String(row.kind || "");
-    const { data: breakRow } = await admin
+    const { data: breakRow, error: breakError } = await admin
       .from("scheduled_breaks")
       .select("break_start_time,break_duration_minutes")
       .eq("id", row.break_id)
       .maybeSingle();
-    const startHm = String(breakRow?.break_start_time || "").slice(0, 5);
-    const duration = Number(breakRow?.break_duration_minutes || 30);
-    const endHm = addMinutesHm(startHm, duration);
-    const body = breakBody(kind, kind === "t5_end" ? endHm : startHm);
+    if (breakError) {
+      console.error("[break-push] inbox retry break read failed", breakError.message, {
+        key: row.idempotency_key,
+      });
+      continue;
+    }
+    if (!breakRow) continue;
+
+    const currentHm = currentBreakHm(kind, breakRow);
+    const storedHm = String(row.reminder_hm || "").slice(0, 5);
+    if (!currentHm) continue;
+    if (storedHm && storedHm !== currentHm) continue;
+    const hm = storedHm || currentHm;
+    const body = breakBody(kind, hm);
+    if (!body || body.includes("()")) continue;
+
     const inbox = await ensurePushInboxRow(admin, {
       type: "break_reminder",
       recipientId: String(row.user_id),
@@ -219,13 +265,20 @@ serve(async (req) => {
         idempotency_key: row.idempotency_key,
         kind,
         break_id: row.break_id,
+        start_hm: hm,
       },
     });
     if (!inbox.ok) {
       console.error("[break-push] inbox retry failed", inbox.error, {
         key: row.idempotency_key,
       });
+      continue;
     }
+    await markLedgerInboxWritten(
+      admin,
+      "break_push_sends",
+      String(row.idempotency_key),
+    );
   }
 
   return new Response(
