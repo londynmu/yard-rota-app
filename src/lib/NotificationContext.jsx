@@ -86,6 +86,7 @@ export const NotificationProvider = ({ children }) => {
       const { data, error } = await supabase
         .from('notifications')
         .select('id,title,message,type,is_read,created_at,metadata')
+        .eq('recipient_id', userId)
         .order('created_at', { ascending: false })
         .limit(100);
       if (error) throw error;
@@ -131,7 +132,7 @@ export const NotificationProvider = ({ children }) => {
 
   const markInboxRead = useCallback(async (ids) => {
     const list = Array.isArray(ids) ? ids.filter(Boolean) : [];
-    if (list.length === 0) return;
+    if (list.length === 0 || !userId) return;
     const idSet = new Set(list);
     // Optimistic: flip is_read only — never clear title/message.
     setInboxNotifications((prev) =>
@@ -140,15 +141,17 @@ export const NotificationProvider = ({ children }) => {
     const { error } = await supabase
       .from('notifications')
       .update({ is_read: true })
-      .in('id', list);
+      .in('id', list)
+      .eq('recipient_id', userId);
     if (error) {
       await refreshInboxNotifications();
       throw error;
     }
     await refreshInboxNotifications();
-  }, [refreshInboxNotifications]);
+  }, [refreshInboxNotifications, userId]);
 
   const deleteReadInbox = useCallback(async () => {
+    if (!userId) return;
     const readIds = inboxNotifications
       .filter((row) => row.is_read && row.id)
       .map((row) => row.id);
@@ -159,13 +162,14 @@ export const NotificationProvider = ({ children }) => {
       .from('notifications')
       .delete()
       .in('id', readIds)
+      .eq('recipient_id', userId)
       .eq('is_read', true);
     if (error) {
       await refreshInboxNotifications();
       throw error;
     }
     await refreshInboxNotifications();
-  }, [inboxNotifications, refreshInboxNotifications]);
+  }, [inboxNotifications, refreshInboxNotifications, userId]);
 
   // Admin alerts: poll on an interval and refresh as soon as the app is visible again (PWA resume)
   useEffect(() => {
